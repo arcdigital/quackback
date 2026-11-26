@@ -15,23 +15,26 @@ vi.mock('@tanstack/react-start', () => ({
 }))
 vi.mock('@/lib/server/functions/auth-helpers', () => ({ requireAuth: vi.fn(async () => ({})) }))
 import { createHmac } from 'node:crypto'
+import { resetConfig } from '@/lib/server/config'
 import { integrations, integrationSyncOperations, eq } from '@/lib/server/db'
 import { encryptSecrets } from '../encryption'
 import { enableStatusSyncFn } from '@/lib/server/functions/status-sync'
 import { handleInboundWebhook } from '../inbound-webhook-handler'
-import * as registration from '../webhook-registration'
 
 const fixture = await createDbTestFixture()
 describe.skipIf(!fixture.available)('webhook setup through the shared provider contract', () => {
   beforeEach(async () => {
+    vi.stubEnv('BASE_URL', 'https://tenant.example')
+    vi.stubEnv('WEBHOOK_BASE_URL', 'https://hooks.example/')
+    vi.stubEnv('SECRET_KEY', 'integration-sync-review-key-32-characters-only')
+    resetConfig()
     await fixture.begin()
     vi.spyOn(globalThis, 'fetch')
-    vi.spyOn(registration, 'buildWebhookCallbackUrl').mockImplementation(
-      (provider) => `https://tenant.example/api/integrations/${provider}/webhook`
-    )
   })
   afterEach(async () => {
     vi.restoreAllMocks()
+    vi.unstubAllEnvs()
+    resetConfig()
     await fixture.rollback()
   })
   afterAll(fixture.close)
@@ -42,18 +45,38 @@ describe.skipIf(!fixture.available)('webhook setup through the shared provider c
         .values({
           integrationType: provider,
           status: 'active',
-          config: { channelId: 'project-1' },
+          config:
+            provider === 'jira'
+              ? { cloudId: 'cloud-1', channelId: '10000:10004' }
+              : { channelId: 'project-1' },
           secrets: encryptSecrets({ accessToken: token }),
         })
         .returning()
     )[0]
   }
+  it.each([
+    ['https://hooks.example/', 'https://hooks.example/api/integrations/jira/webhook'],
+    [undefined, 'https://tenant.example/api/integrations/jira/webhook'],
+  ])('registers the Jira callback with WEBHOOK_BASE_URL=%s', async (origin, expectedUrl) => {
+    vi.stubEnv('WEBHOOK_BASE_URL', origin)
+    const integration = await seed('jira')
+    vi.mocked(fetch).mockResolvedValue(
+      Response.json({ webhookRegistrationResult: [{ createdWebhookId: 42 }] })
+    )
+    await enableStatusSyncFn({ data: { integrationId: integration.id, integrationType: 'jira' } })
+    expect(fetch).toHaveBeenCalledWith(
+      'https://api.atlassian.com/ex/jira/cloud-1/rest/api/3/webhook',
+      expect.objectContaining({ method: 'POST', body: expect.any(String) })
+    )
+    expect(JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body)).url).toBe(expectedUrl)
+  })
   it('completes the first Asana handshake and verifies events with the provider-issued secret', async () => {
     const integration = await seed()
     vi.mocked(fetch).mockImplementation(async (input, init) => {
       expect(String(input)).toBe('https://app.asana.com/api/1.0/webhooks')
       expect(init?.method).toBe('POST')
       const target = JSON.parse(String(init?.body)).data.target
+      expect(target).toBe('https://tenant.example/api/integrations/asana/webhook')
       const handshake = await handleInboundWebhook(
         new Request(target, {
           method: 'POST',

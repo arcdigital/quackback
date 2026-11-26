@@ -8,11 +8,7 @@ vi.mock('@/lib/server/db', async (original) => ({
 vi.mock('@/lib/server/secret-key', () => ({
   activeSecretKey: () => 'jira-webhook-refresh-test-key-32-characters',
 }))
-vi.mock('@/lib/server/integrations/webhook-registration', async (original) => ({
-  ...(await original<typeof import('@/lib/server/integrations/webhook-registration')>()),
-  buildWebhookCallbackUrl: (provider: string) =>
-    `https://tenant.example/api/integrations/${provider}/webhook`,
-}))
+import { resetConfig } from '@/lib/server/config'
 import { integrations, eq, sql } from '@/lib/server/db'
 import { encryptSecrets } from '../encryption'
 import {
@@ -82,11 +78,17 @@ const fixture = await createDbTestFixture()
 
 describe.skipIf(!fixture.available)('Jira webhook refresh job', () => {
   beforeEach(async () => {
+    vi.stubEnv('BASE_URL', 'https://tenant.example')
+    vi.stubEnv('WEBHOOK_BASE_URL', 'https://hooks.example')
+    vi.stubEnv('SECRET_KEY', 'jira-webhook-refresh-test-key-32-characters')
+    resetConfig()
     await fixture.begin()
     vi.spyOn(globalThis, 'fetch')
   })
   afterEach(async () => {
     vi.restoreAllMocks()
+    vi.unstubAllEnvs()
+    resetConfig()
     await fixture.rollback()
   })
   afterAll(fixture.close)
@@ -214,8 +216,11 @@ describe.skipIf(!fixture.available)('Jira webhook refresh job', () => {
     await runJiraWebhookRefresh()
 
     const create = calls.find((call) => call.url.endsWith('/rest/api/3/webhook'))
-    expect(create).toBeDefined()
-    expect(JSON.parse(String(create?.init.body)).webhooks[0].jqlFilter).toBe('project = 10000')
+    expect(create?.init.method).toBe('POST')
+    expect(JSON.parse(String(create?.init.body))).toMatchObject({
+      url: 'https://hooks.example/api/integrations/jira/webhook',
+      webhooks: [{ jqlFilter: 'project = 10000' }],
+    })
     const config = await storedConfig(row.id)
     expect(config.externalWebhookId).toBe('99')
     expect(new Date(String(config.externalWebhookExpiresAt)).getTime()).toBeGreaterThan(

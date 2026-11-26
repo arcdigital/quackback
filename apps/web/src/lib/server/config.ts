@@ -30,12 +30,8 @@ const log = logger.child({ component: 'config' })
  */
 const WILDCARD_HOST_RE = /[*?]/
 
-/**
- * The origin a `USER_CONTENT_URL` value names, or null when it is not a bare
- * http(s) origin. A path would be dropped from every file link built on it, so
- * it is refused rather than ignored.
- */
-function parseUserContentOrigin(value: string): string | null {
+/** Parse a bare HTTP(S) origin for URLs the server constructs. */
+function parseHttpOrigin(value: string): string | null {
   if (WILDCARD_HOST_RE.test(value) || /[?#]/.test(value)) return null
   try {
     const url = new URL(value)
@@ -119,6 +115,11 @@ const configSchema = z
     // Core
     nodeEnv: z.enum(['development', 'production', 'test']).default('development'),
     baseUrl: z.string().url(),
+    webhookBaseUrl: z
+      .string()
+      .transform(parseHttpOrigin)
+      .pipe(z.string('WEBHOOK_BASE_URL must be a bare HTTP(S) origin'))
+      .optional(),
     port: envInt.default(3000),
 
     // Database
@@ -361,7 +362,7 @@ const configSchema = z
       }
     }
 
-    if (cfg.userContentUrl !== undefined && !parseUserContentOrigin(cfg.userContentUrl)) {
+    if (cfg.userContentUrl !== undefined && !parseHttpOrigin(cfg.userContentUrl)) {
       ctx.addIssue({
         code: 'custom',
         path: ['userContentUrl'],
@@ -431,6 +432,7 @@ function buildConfigFromEnv(): unknown {
     // Core
     nodeEnv: process.env.NODE_ENV,
     baseUrl: process.env.BASE_URL,
+    webhookBaseUrl: env('WEBHOOK_BASE_URL'),
     port: env('PORT'),
 
     // Database
@@ -607,6 +609,12 @@ export const config = {
   get baseUrl() {
     return baseUrlOverride() ?? configuredBaseUrl()
   },
+  /** A shared callback host can only identify a single workspace. */
+  get jiraWebhookBaseUrl(): string {
+    const cfg = loadConfig()
+    if (cfg.tenancyMode === 'single' && cfg.webhookBaseUrl) return cfg.webhookBaseUrl
+    return config.baseUrl
+  },
   get port() {
     return loadConfig().port
   },
@@ -760,7 +768,7 @@ export const config = {
   get userContentUrl(): string | undefined {
     const cfg = loadConfig()
     if (cfg.tenancyMode === 'pooled' || !cfg.userContentUrl) return undefined
-    return parseUserContentOrigin(cfg.userContentUrl) ?? undefined
+    return parseHttpOrigin(cfg.userContentUrl) ?? undefined
   },
 
   // Browser reader

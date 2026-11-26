@@ -81,6 +81,16 @@ describe('config.baseUrl', () => {
     expect(new Set(seen).size).toBe(2)
   })
 
+  it('keeps Jira callbacks on the workspace origin when a pooled process has WEBHOOK_BASE_URL', async () => {
+    vi.stubEnv('WEBHOOK_BASE_URL', 'https://hooks.example.com')
+    const { config } = await import('@/lib/server/config')
+    const { runWithWorkspaceScope } = await import('@/lib/server/workspaces/workspace-context')
+
+    runWithWorkspaceScope(scopeFor('inst_t1', 'a.example.com'), () => {
+      expect(config.jiraWebhookBaseUrl).toBe('https://a.example.com')
+    })
+  })
+
   it('falls back to BASE_URL outside a workspace scope', async () => {
     const { config } = await import('@/lib/server/config')
     expect(config.baseUrl).toBe('https://fleet.example.com')

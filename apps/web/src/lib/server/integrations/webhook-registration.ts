@@ -20,7 +20,8 @@ export function generateWebhookSecret(): string {
  * Build the callback URL for an integration type.
  */
 export function buildWebhookCallbackUrl(integrationType: string): string {
-  return `${config.baseUrl}/api/integrations/${integrationType}/webhook`
+  const baseUrl = integrationType === 'jira' ? config.jiraWebhookBaseUrl : config.baseUrl
+  return `${baseUrl}/api/integrations/${integrationType}/webhook`
 }
 
 /**
