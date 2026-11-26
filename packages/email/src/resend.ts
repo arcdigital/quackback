@@ -89,6 +89,7 @@ export function buildResendPayload(request: ResendSendRequest): CreateEmailOptio
           attachments: request.attachments.map((attachment) => ({
             filename: attachment.filename,
             contentType: attachment.contentType,
+            ...(attachment.contentId && { contentId: attachment.contentId }),
             content: Buffer.from(attachment.content),
           })),
         }

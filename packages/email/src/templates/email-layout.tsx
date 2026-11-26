@@ -23,7 +23,7 @@ type HeaderMark =
  * else the workspace name as text. Quackback's logo heads only an email that
  * knows no workspace, unless the workspace bought branding removal.
  */
-function headerMarkOf(
+export function headerMarkOf(
   logoUrl: string | undefined,
   brand: EmailBranding,
   brandingRemoved: boolean
@@ -68,6 +68,7 @@ export const LAYOUT_MESSAGES = M
 interface EmailLayoutProps {
   preview: string
   logoUrl?: string
+  inlineHeaderMark?: HeaderMark
   logoAlt?: string
   children: React.ReactNode
   footer?: React.ReactNode
@@ -93,6 +94,7 @@ interface EmailLayoutProps {
 export function EmailLayout({
   preview,
   logoUrl,
+  inlineHeaderMark,
   logoAlt: logoAltProp,
   children,
   footer,
@@ -107,7 +109,7 @@ export function EmailLayout({
   const showPoweredBy = showPoweredByOverride ?? fromContext
   const brand = useEmailBranding()
   const logoAlt = logoAltProp ?? brand.workspaceName ?? (fromContext ? 'Quackback' : '')
-  const mark = headerMarkOf(logoUrl, brand, !fromContext)
+  const mark = inlineHeaderMark ?? headerMarkOf(logoUrl, brand, !fromContext)
   return (
     <Html lang={lang ?? 'en'} dir={dir ?? 'ltr'}>
       <EmailHead />

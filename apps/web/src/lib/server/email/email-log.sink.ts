@@ -5,6 +5,7 @@ import {
   setEmailLogSink,
   setEmailPoweredByResolver,
   setEmailPurposeGate,
+  setEmailLogoResolver,
   setSesTenantHooks,
   getEmailProvider,
   type EmailLogSinkEntry,
@@ -106,6 +107,10 @@ export function ensureEmailLogSink(): void {
   registered = true
   setEmailLogSink((entry) => {
     void writeOutbound(entry)
+  })
+  setEmailLogoResolver(async (url) => {
+    const { loadEmailLogo } = await import('./workspace-logo')
+    return loadEmailLogo(url)
   })
   setEmailPoweredByResolver(async () => {
     const { getCloudConfig } = await import('@/lib/server/domains/settings/cloud/cloud.service')

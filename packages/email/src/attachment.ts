@@ -9,6 +9,7 @@
 export interface EmailAttachment {
   filename: string
   contentType: string
+  contentId?: string
   content: Uint8Array
 }
 

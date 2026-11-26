@@ -804,7 +804,9 @@ export async function sendViaSes(
                 RawContent: attachment.content,
                 FileName: attachment.filename,
                 ContentType: attachment.contentType,
-                ContentDisposition: 'ATTACHMENT' as const,
+                ...(attachment.contentId
+                  ? { ContentId: attachment.contentId, ContentDisposition: 'INLINE' as const }
+                  : { ContentDisposition: 'ATTACHMENT' as const }),
               })),
             }
           : {}),
