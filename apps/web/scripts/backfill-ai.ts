@@ -43,6 +43,7 @@ import {
 import { generateId, type PostId, type KbArticleId } from '@quackback/ids'
 import { getOpenAI } from '../src/lib/server/domains/ai/config'
 import { getChatModel, getEmbeddingModel } from '../src/lib/server/domains/ai/models'
+import { embeddingRequest } from '../src/lib/server/domains/embeddings/embedding-request'
 
 // Configuration
 const BATCH_SIZE = 10
@@ -166,20 +167,12 @@ async function analyzeSentiment(
   }
 }
 
-// Embedding generation — model from central config; 1536 matches the app's
-// pgvector(1536) columns and the dimensions used at creation time.
-const EMBEDDING_DIMENSIONS = 1536
-
 async function generateEmbedding(text: string): Promise<number[] | null> {
   const truncated = text.slice(0, 8000)
 
   try {
     const response = await withRetry(() =>
-      openai.embeddings.create({
-        model: embeddingModel!,
-        input: truncated,
-        dimensions: EMBEDDING_DIMENSIONS,
-      })
+      openai.embeddings.create(embeddingRequest(embeddingModel!, truncated))
     )
     return response.data[0].embedding
   } catch (error) {

@@ -14,10 +14,9 @@ import { embeddingUsage, withUsageLogging } from '@/lib/server/domains/ai/usage-
 import { isTestPost } from '@/lib/server/test-data'
 import { logger } from '@/lib/server/logger'
 import { TierLimitError } from '@/lib/server/errors/tier-limit-error'
+import { embeddingRequest } from './embedding-request'
 
 const log = logger.child({ component: 'embeddings' })
-
-const EMBEDDING_DIMENSIONS = 1536
 
 /** Step recorded for embedding calls whose caller gave no log context. */
 const DEFAULT_EMBEDDING_STEP = 'embedding_query'
@@ -58,10 +57,7 @@ export async function generateEmbedding(
       () =>
         withRetry(
           () =>
-            openai.embeddings.create(
-              { model, input: truncated, dimensions: EMBEDDING_DIMENSIONS },
-              { signal: opts.signal }
-            ),
+            openai.embeddings.create(embeddingRequest(model, truncated), { signal: opts.signal }),
           { signal: opts.signal }
         ),
       (r) => embeddingUsage(r, truncated)
