@@ -97,12 +97,14 @@ describe('jiraHook', () => {
         accessToken: 'tok',
         cloudId: 'cloud-1',
         issueTypeId: '999',
+        reporterAccountId: 'employee-id',
         rootUrl: 'https://app.example.com',
       }
     )
 
     const body = JSON.parse(fetchMock.mock.calls[0][1].body)
     expect(body.fields.issuetype).toEqual({ id: '999' })
+    expect(body.fields.reporter).toEqual({ id: 'employee-id' })
   })
 
   it('maps HTTP 401 to reconnect only when cloudId and token are present', async () => {

@@ -5,7 +5,7 @@
  * using the statusMappings stored in integrations.config.
  */
 
-import type { PostStatusId, TicketStatusId } from '@quackback/ids'
+import { ensureTypeId, type PostStatusId, type TicketStatusId } from '@quackback/ids'
 
 /**
  * Status mappings stored in integrations.config.statusMappings.
@@ -22,12 +22,12 @@ export function resolveStatusMapping(
   externalStatus: string,
   mappings: StatusMappings | undefined
 ): PostStatusId | null {
-  if (!mappings) return null
+  if (!mappings || !Object.hasOwn(mappings, externalStatus)) return null
 
   const mapped = mappings[externalStatus]
   if (mapped === undefined || mapped === null) return null
 
-  return mapped as PostStatusId
+  return ensureTypeId(mapped, 'post_status')
 }
 
 /**
@@ -40,7 +40,7 @@ export function resolveTicketStatusMapping(
   externalStatus: string,
   mappings: StatusMappings | undefined
 ): TicketStatusId | null {
-  if (!mappings) return null
+  if (!mappings || !Object.hasOwn(mappings, externalStatus)) return null
 
   const mapped = mappings[externalStatus]
   if (mapped === undefined || mapped === null) return null

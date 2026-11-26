@@ -3,11 +3,16 @@
  * in integrations.config (statusMappings / ticketStatusMappings).
  */
 import { describe, it, expect } from 'vitest'
-import { resolveStatusMapping, resolveTicketStatusMapping } from '../status-mapping'
+import {
+  resolveStatusMapping,
+  resolveTicketStatusMapping,
+} from '@/lib/shared/integration-status-mapping'
 
 describe('resolveStatusMapping', () => {
   it('resolves a mapped external status', () => {
-    expect(resolveStatusMapping('Closed', { Closed: 'post_status_x' })).toBe('post_status_x')
+    const id = 'post_status_01h455vb4pex5vsknk084sn02q'
+    expect(resolveStatusMapping('Closed', { Closed: id })).toBe(id)
+    expect(resolveStatusMapping('Closed', { Closed: 'status_01h455vb4pex5vsknk084sn02q' })).toBe(id)
   })
 
   it('returns null for missing mappings, explicit ignores, and undefined config', () => {

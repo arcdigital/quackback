@@ -71,7 +71,7 @@ describe.skipIf(!fixture.available)('provider capability flows', () => {
         set: { secrets },
       })
   }
-  async function seed(provider: string) {
+  async function seed(provider: string, role: 'admin' | 'member' = 'admin') {
     const [person] = await testDb
       .insert(user)
       .values({ name: 'Review author', email: randomUUID() + '@example.test' })
@@ -81,7 +81,7 @@ describe.skipIf(!fixture.available)('provider capability flows', () => {
       .values({
         userId: person.id,
         type: 'user',
-        role: 'admin',
+        role,
         displayName: 'Review author',
         createdAt: new Date(),
       })
@@ -192,7 +192,7 @@ describe.skipIf(!fixture.available)('provider capability flows', () => {
     }
   )
   it('creates one Jira issue for an explicitly selected historical post, links an existing issue, and applies only a newer mapped transition', async () => {
-    const { post, actor, integration, event } = await seed('jira')
+    const { post, actor, integration, event } = await seed('jira', 'member')
     const targetStatus = (await testDb.query.postStatuses.findMany()).find(
       (status) => status.id !== post.statusId
     )!
@@ -204,16 +204,18 @@ describe.skipIf(!fixture.available)('provider capability flows', () => {
           siteUrl: 'https://example.atlassian.net',
           channelId: '123:1',
           statusSyncEnabled: true,
-          statusMappings: { Done: targetStatus.id },
+          webhookProjectKeys: ['QB', 'OTHERTEAM'],
+          reporterAccountId: 'employee-id',
+          statusMappings: { Done: targetStatus.id.replace('post_status_', 'status_') },
         },
       })
       .where(eq(integrations.id, integration.id))
       .returning()
     const identity: Actor = {
       principalId: actor.id,
-      role: 'admin',
+      role: 'member',
       principalType: 'user',
-      permissions: new Set(Object.values(PERMISSIONS)),
+      permissions: new Set([PERMISSIONS.POST_EDIT]),
       segmentIds: new Set(),
     }
     const { actOnJiraPost, getJiraPostPanel, unlinkJiraPost } =
@@ -222,6 +224,9 @@ describe.skipIf(!fixture.available)('provider capability flows', () => {
       .update(posts)
       .set({ createdAt: new Date('2020-01-01') })
       .where(eq(posts.id, post.id))
+    await expect(actOnJiraPost(post.id, { ...identity, permissions: new Set() })).rejects.toThrow(
+      'Editing posts is required'
+    )
     await expect(actOnJiraPost(post.id, identity)).resolves.toBe('queued')
     await expect(actOnJiraPost(post.id, identity)).resolves.toBe('queued')
     const ops = () =>
@@ -229,28 +234,45 @@ describe.skipIf(!fixture.available)('provider capability flows', () => {
         where: eq(operations.integrationId, integration.id),
       })
     expect(await ops()).toHaveLength(1)
-    vi.mocked(fetch).mockImplementation(async (_input, init) =>
-      init?.method === 'POST'
-        ? Response.json({ key: 'QB-42' })
-        : Response.json({
-            key: 'QB-43',
-            fields: {
-              project: { id: '123' },
-              status: { name: 'Done' },
-              updated: new Date().toISOString(),
-            },
-          })
-    )
+    vi.mocked(fetch).mockImplementation(async (_input, init) => {
+      if (init?.method === 'POST') {
+        const { fields } = JSON.parse(String(init.body))
+        expect(fields.project).toEqual({ id: '123' })
+        expect(fields.reporter).toEqual({ id: 'employee-id' })
+        return Response.json({ key: 'QB-42' })
+      }
+      return Response.json({
+        key: 'QB-43',
+        fields: {
+          project: { id: '456', key: 'QB' },
+          status: { name: 'Done' },
+          updated: new Date().toISOString(),
+        },
+      })
+    })
     await runIntegrationSync(syncTestJob((await ops())[0].id))
     expect((await ops())[0]).toMatchObject({ state: 'succeeded' })
     expect(await actOnJiraPost(post.id, identity)).toBe('succeeded')
+    const [legacy] = await testDb
+      .insert(postExternalLinks)
+      .values({
+        postId: post.id,
+        integrationId: integration.id,
+        integrationType: 'jira',
+        externalId: 'QB-43',
+        externalUrl: 'https://example.atlassian.net/browse/QB-43',
+      })
+      .returning()
+    expect((await getJiraPostPanel(post.id, identity)).links).toContainEqual(
+      expect.objectContaining({ id: legacy.id, canVerify: true, syncEnabled: false })
+    )
     await actOnJiraPost(post.id, identity, 'QB-43')
     await actOnJiraPost(post.id, identity, 'QB-43')
     vi.mocked(fetch).mockResolvedValueOnce(
       Response.json({
         key: 'OTHER-1',
         fields: {
-          project: { id: '999' },
+          project: { id: '999', key: 'OTHER' },
           status: { name: 'Done' },
           updated: new Date().toISOString(),
         },
@@ -262,6 +284,7 @@ describe.skipIf(!fixture.available)('provider capability flows', () => {
     const links = await testDb.query.postExternalLinks.findMany({
       where: eq(postExternalLinks.postId, post.id),
     })
+    expect(links.find((link) => link.id === legacy.id)?.syncScope).toBeTruthy()
     expect(links.map((link) => link.externalId).sort()).toEqual(['QB-42', 'QB-43'])
     const now = Date.now()
     async function receive(name: string, revision: number) {
@@ -269,6 +292,7 @@ describe.skipIf(!fixture.available)('provider capability flows', () => {
         connected,
         {
           externalId: 'QB-43',
+          jiraProject: { projectId: '456', projectKey: 'QB' },
           externalStatus: name,
           destinationId: '123:1',
           eventType: 'jira:issue_updated',
@@ -290,6 +314,11 @@ describe.skipIf(!fixture.available)('provider capability flows', () => {
     })
     await testDb.update(posts).set({ statusId: post.statusId }).where(eq(posts.id, post.id))
     expect(await receive('Done', now + 1)).toBe('succeeded')
+    await testDb
+      .update(integrations)
+      .set({ config: { ...connected.config, webhookProjectKeys: ['OTHERTEAM'] } })
+      .where(eq(integrations.id, integration.id))
+    expect(await receive('Open', now + 2)).toBe('cancelled')
     expect(await testDb.query.posts.findFirst({ where: eq(posts.id, post.id) })).toMatchObject({
       statusId: post.statusId,
     })

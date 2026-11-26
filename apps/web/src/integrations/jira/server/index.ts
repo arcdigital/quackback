@@ -5,7 +5,6 @@ import { fetchJiraStatuses } from '@/integrations/jira/server/statuses'
 import {
   registerJiraWebhook,
   deleteJiraWebhook,
-  jiraProjectRef,
 } from '@/integrations/jira/server/webhook-registration'
 import { jiraHook } from '@/integrations/jira/server/hook'
 import { jiraInboundHandler } from '@/integrations/jira/server/inbound'
@@ -38,10 +37,9 @@ export const jiraIntegration: IntegrationDefinition = {
     register: async ({ accessToken, config, callbackUrl }) => {
       const cloudId = config.cloudId as string
       if (!cloudId) throw new Error('No Jira Cloud ID configured')
-      const projectRef = jiraProjectRef(config.channelId)
-      if (!projectRef)
+      if (!config.channelId)
         throw new ValidationError('INTEGRATION_TARGET_REQUIRED', 'No Jira project configured')
-      const result = await registerJiraWebhook(accessToken, cloudId, callbackUrl, projectRef)
+      const result = await registerJiraWebhook(accessToken, cloudId, callbackUrl, config)
       return { externalWebhookId: result.webhookId }
     },
     unregister: async ({ accessToken, config, externalWebhookId }) => {

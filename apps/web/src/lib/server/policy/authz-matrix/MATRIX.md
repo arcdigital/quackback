@@ -591,8 +591,8 @@ Profiles: **Owner** = admin class + an admin-owned full API key (scoped keys hol
 | `lib/server/functions/portal-permissions.ts`::getMyPortalPermissionsFn | TEAM-ONLY |
 | `lib/server/functions/portal-summary.ts`::fetchPortalSummaryFn | DYNAMIC (settings.manage | settings.branding) |
 | `lib/server/functions/portal.ts`::fetchSubscriptionStatus | END_USER (any authenticated) |
-| `lib/server/functions/post-jira.ts`::getPostJiraPanelFn | integration.manage |
-| `lib/server/functions/post-jira.ts`::postJiraActionFn | integration.manage |
+| `lib/server/functions/post-jira.ts`::getPostJiraPanelFn | post.edit |
+| `lib/server/functions/post-jira.ts`::postJiraActionFn | post.edit |
 | `lib/server/functions/post-merge.ts`::mergePostFn | post.merge |
 | `lib/server/functions/post-merge.ts`::unmergePostFn | post.merge |
 | `lib/server/functions/post-merge.ts`::getMergedPostsFn | post.view_private |

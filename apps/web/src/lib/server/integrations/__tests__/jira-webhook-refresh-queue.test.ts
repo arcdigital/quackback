@@ -149,6 +149,15 @@ describe.skipIf(!fixture.available)('Jira webhook refresh job', () => {
     return calls
   }
 
+  it('replaces a missing imported webhook on the public origin with its saved project filter', async () => {
+    await seedJira({ externalWebhookId: null, webhookProjectKeys: ['OPS', 'SRE'] })
+    const calls = stubJira()
+    await runJiraWebhookRefresh()
+    const body = JSON.parse(String(calls.find((call) => call.init.method === 'POST')?.init.body))
+    expect(body.url).toBe('https://hooks.example/api/integrations/jira/webhook')
+    expect(body.webhooks[0].jqlFilter).toBe('project in ("OPS", "SRE")')
+  })
+
   it('extends a webhook that is inside the window and stores the expiry Jira returns', async () => {
     const row = await seedJira({
       externalWebhookExpiresAt: new Date(Date.now() + 2 * DAY_MS).toISOString(),

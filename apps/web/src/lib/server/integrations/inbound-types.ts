@@ -12,6 +12,8 @@
 export interface InboundWebhookResult {
   /** Verified scope: from a signed event, or confirmed by reading the item back from the connection. */
   destinationId?: string
+  /** Jira project read from the provider, checked again when a queued change is applied. */
+  jiraProject?: { projectId?: string; projectKey?: string }
   occurredAt?: string
   /** The external issue ID that changed status */
   externalId: string

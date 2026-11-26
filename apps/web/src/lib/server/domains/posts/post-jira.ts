@@ -3,6 +3,7 @@ import {
   and,
   eq,
   integrations,
+  notExists,
   integrationSyncOperations,
   postExternalLinks,
   posts,
@@ -15,9 +16,12 @@ import { ForbiddenError, ConflictError, NotFoundError, ValidationError } from '@
 import { syncSourceForActor } from '@/lib/server/integrations/sync/eligibility'
 import { getActiveTrackerIntegration } from '../tickets/ticket-external-links.service'
 import { getIntegrationAuth } from '@/lib/server/integrations/token-refresh'
-import { getJiraIssueStatus, jiraIssues } from '@/integrations/jira/server/issues'
-import { matchesJiraProject } from '@/integrations/jira/server/inbound'
-import { jiraProjectRef } from '@/integrations/jira/server/webhook-registration'
+import {
+  getJiraIssueStatus,
+  jiraIssues,
+  type JiraIssueStatus,
+} from '@/integrations/jira/server/issues'
+import { matchesJiraProject } from '@/integrations/jira/server/project-scope'
 import { isoTimestamp } from '@/lib/server/integrations/inbound-time'
 import { queueSyncOperation } from '@/lib/server/integrations/sync/ledger'
 import {
@@ -33,8 +37,8 @@ function destination(config: Record<string, unknown>) {
 }
 
 async function requireJiraPost(postId: PostId, actor: Actor) {
-  if (!can(actor, PERMISSIONS.INTEGRATION_MANAGE))
-    throw new ForbiddenError('FORBIDDEN', 'Managing integrations is required')
+  if (!can(actor, PERMISSIONS.POST_EDIT))
+    throw new ForbiddenError('FORBIDDEN', 'Editing posts is required')
   if (
     !actor.principalId ||
     !(await syncSourceForActor({ sourceType: 'post', sourceId: postId }, actor))
@@ -49,6 +53,10 @@ export async function getJiraPostPanel(postId: PostId, actor: Actor) {
   const available = Boolean(
     connection?.config.siteUrl && connection.config.cloudId && connection.config.channelId
   )
+  const siteUrl =
+    typeof connection?.config.siteUrl === 'string'
+      ? connection.config.siteUrl.replace(/\/$/, '')
+      : null
   const key = connection && {
     installation: installationIdentity(connection),
     destination: destination(connection.config),
@@ -63,7 +71,13 @@ export async function getJiraPostPanel(postId: PostId, actor: Actor) {
         eq(postExternalLinks.integrationType, 'jira'),
         eq(postExternalLinks.status, 'active')
       ),
-      columns: { id: true, externalId: true, externalUrl: true, syncScope: true },
+      columns: {
+        id: true,
+        externalId: true,
+        externalUrl: true,
+        integrationId: true,
+        syncScope: true,
+      },
     }),
     key
       ? db.query.integrationSyncOperations.findFirst({
@@ -75,8 +89,13 @@ export async function getJiraPostPanel(postId: PostId, actor: Actor) {
   return {
     available,
     state: operation?.state ?? null,
-    links: links.map(({ syncScope, ...link }) => ({
+    links: links.map(({ syncScope, integrationId, ...link }) => ({
       ...link,
+      canVerify:
+        syncScope === '' &&
+        integrationId === connection?.id &&
+        !!siteUrl &&
+        link.externalUrl === `${siteUrl}/browse/${link.externalId}`,
       syncEnabled:
         !!key &&
         syncScope === key.installation + ':' + syncHash(key.destination) &&
@@ -110,6 +129,7 @@ export async function actOnJiraPost(postId: PostId, actor: Actor, issueRef?: str
   const target = destination(config)
   const scope = installation + ':' + syncHash(target)
   let ref: ReturnType<NonNullable<typeof jiraIssues.parseRef>> = null
+  let issue: JiraIssueStatus | null = null
   if (issueRef !== undefined) {
     ref = jiraIssues.parseRef!(issueRef, config)
     if (!ref) throw new ValidationError('INVALID_ISSUE', 'Enter a Jira issue key or URL')
@@ -119,8 +139,8 @@ export async function actOnJiraPost(postId: PostId, actor: Actor, issueRef?: str
       syncHash(destination(auth.config)) !== syncHash(target)
     )
       throw new ConflictError('CONNECTION_CHANGED', 'Jira connection changed')
-    const { cloudId, channelId } = auth.config
-    const issue =
+    const { cloudId } = auth.config
+    issue =
       typeof cloudId === 'string' && cloudId && auth.accessToken
         ? await getJiraIssueStatus(auth.accessToken, cloudId, ref.externalId)
         : null
@@ -128,7 +148,7 @@ export async function actOnJiraPost(postId: PostId, actor: Actor, issueRef?: str
       !issue?.status ||
       issue.key?.toUpperCase() !== ref.externalId ||
       !isoTimestamp(issue.updated) ||
-      !matchesJiraProject(jiraProjectRef(channelId), issue)
+      !matchesJiraProject(auth.config, issue)
     )
       throw new ValidationError('INVALID_ISSUE', 'Issue unavailable in the connected Jira project')
   }
@@ -142,6 +162,7 @@ export async function actOnJiraPost(postId: PostId, actor: Actor, issueRef?: str
       !current ||
       current.status !== 'active' ||
       installationIdentity(current) !== installation ||
+      (issue && !matchesJiraProject(current.config, issue)) ||
       scope !== installation + ':' + syncHash(destination(current.config ?? {}))
     )
       throw new ConflictError('CONNECTION_CHANGED', 'Jira connection changed')
@@ -149,6 +170,40 @@ export async function actOnJiraPost(postId: PostId, actor: Actor, issueRef?: str
     if (!post || post.deletedAt || post.moderationState !== 'published')
       throw new ValidationError('POST_NOT_PUBLISHED', 'Only published posts can be linked to Jira')
     if (ref) {
+      // Reuse the original association only when its stored site and issue match
+      // the issue verified above. A different installation's reference stays historical.
+      const verifiedUrl = jiraIssues.parseRef!(ref.externalId, config)?.externalUrl
+      if (verifiedUrl) {
+        const sameIssue = and(
+          eq(postExternalLinks.postId, postId),
+          eq(postExternalLinks.integrationType, 'jira'),
+          eq(postExternalLinks.externalId, ref.externalId)
+        )
+        const [adopted] = await tx
+          .update(postExternalLinks)
+          .set({
+            syncScope: scope,
+            remoteState: null,
+            remoteStateAt: null,
+          })
+          .where(
+            and(
+              sameIssue,
+              eq(postExternalLinks.integrationId, connection.id),
+              eq(postExternalLinks.externalUrl, verifiedUrl),
+              eq(postExternalLinks.status, 'active'),
+              eq(postExternalLinks.syncScope, ''),
+              notExists(
+                tx
+                  .select({ id: postExternalLinks.id })
+                  .from(postExternalLinks)
+                  .where(and(sameIssue, eq(postExternalLinks.syncScope, scope)))
+              )
+            )
+          )
+          .returning({ id: postExternalLinks.id })
+        if (adopted) return 'linked'
+      }
       await tx
         .insert(postExternalLinks)
         .values({

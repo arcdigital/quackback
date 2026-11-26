@@ -72,6 +72,19 @@ export function PostJiraActions({ postId }: { postId: PostId }) {
           <span className="text-muted-foreground">
             {link.syncEnabled ? 'Status sync on' : 'Reference'}
           </span>
+          {panel.available && link.canVerify && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={action.isPending}
+              onClick={() =>
+                action.mutate({ action: 'link', id: postId, issueRef: link.externalUrl! })
+              }
+            >
+              Verify link
+            </Button>
+          )}
           <Button
             type="button"
             size="sm"

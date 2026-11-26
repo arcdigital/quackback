@@ -142,6 +142,9 @@ export const jiraIssues: IssueTrackerCapability = {
         body: JSON.stringify({
           fields: {
             project: { id: projectId },
+            ...(typeof auth.reporterAccountId === 'string' && auth.reporterAccountId.trim()
+              ? { reporter: { id: auth.reporterAccountId.trim() } }
+              : {}),
             summary: title,
             description: markdownToAdf(bodyMarkdown),
             ...(issueTypeId ? { issuetype: { id: issueTypeId } } : {}),

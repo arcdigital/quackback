@@ -14,6 +14,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select'
+import { resolveStatusMapping } from '@/lib/shared/integration-status-mapping'
 import { adminQueries } from '@/lib/client/queries/admin'
 import {
   useEnableStatusSync,
@@ -39,6 +40,15 @@ interface StatusSyncConfigProps {
 }
 
 const IGNORE_VALUE = '__ignore__'
+
+function selectedStatus(name: string, mappings: Record<string, string | null>) {
+  try {
+    return resolveStatusMapping(name, mappings) ?? IGNORE_VALUE
+  } catch {
+    // Leave a stale mapping editable even if its stored ID is malformed.
+    return undefined
+  }
+}
 
 export function StatusSyncConfig({
   integrationId,
@@ -138,12 +148,12 @@ export function StatusSyncConfig({
               >
                 <span className="text-sm font-medium min-w-0 truncate">{ext.name}</span>
                 <Select
-                  value={mappings[ext.name] ?? IGNORE_VALUE}
+                  value={selectedStatus(ext.name, mappings) ?? ''}
                   onValueChange={(value) => handleMappingChange(ext.name, value)}
                   disabled={saving || !enabled}
                 >
                   <SelectTrigger className="w-48">
-                    <SelectValue />
+                    <SelectValue placeholder="Choose a status" />
                   </SelectTrigger>
                   <SelectContent>
                     <SelectItem value={IGNORE_VALUE}>

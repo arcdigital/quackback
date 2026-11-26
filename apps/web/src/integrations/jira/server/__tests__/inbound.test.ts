@@ -137,6 +137,7 @@ describe('jiraInboundHandler.parseStatusChange', () => {
       externalStatus: 'Done',
       eventType: 'jira:issue_updated',
       destinationId: '10000:10004',
+      jiraProject: { projectId: '10000', projectKey: 'PROJ' },
       occurredAt: '2026-11-24T13:07:35.977Z',
     })
     expect(getJiraIssueStatus).toHaveBeenCalledWith('jira-token', 'cloud-1', '10042')
@@ -194,6 +195,15 @@ describe('jiraInboundHandler.parseStatusChange', () => {
       updated: '2026-11-24T13:07:35.977+0000',
     })
     expect(await parse(statusPayload())).toBeNull()
+  })
+
+  it('checks an imported project filter against the issue read from Jira', async () => {
+    expect(
+      await parse(statusPayload(), { ...config, webhookProjectKeys: ['DIFFERENT', 'PROJ'] })
+    ).toMatchObject({ destinationId: '10000:10004' })
+    expect(
+      await parse(statusPayload(), { ...config, webhookProjectKeys: ['DIFFERENT'] })
+    ).toBeNull()
   })
 
   it('does not match a numeric project id against a project key', async () => {
