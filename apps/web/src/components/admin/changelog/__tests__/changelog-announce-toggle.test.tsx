@@ -38,7 +38,7 @@ function renderWithClient(ui: ReactElement) {
 const baseProps = {
   publishState: { type: 'draft' as const },
   onPublishStateChange: () => {},
-  linkedPostIds: [],
+  selectedPosts: [],
   onLinkedPostsChange: () => {},
   categoryIds: [],
   onCategoriesChange: () => {},

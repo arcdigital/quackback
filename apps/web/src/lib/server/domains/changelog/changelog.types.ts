@@ -36,6 +36,7 @@ export interface CreateChangelogInput {
   linkedPostIds?: PostId[]
   /** IDs of categories (labels) to attach to this changelog entry */
   categoryIds?: ChangelogCategoryId[]
+  requireAllCategories?: boolean
   /** Publish state */
   publishState: PublishState
   displayDate?: Date | null
@@ -73,6 +74,7 @@ export interface UpdateChangelogInput {
   linkedPostIds?: PostId[]
   /** IDs of categories to attach (replaces existing links) */
   categoryIds?: ChangelogCategoryId[]
+  requireAllCategories?: boolean
   /** Publish state (if changing) */
   publishState?: PublishState
   displayDate?: Date | null
@@ -90,6 +92,7 @@ export interface UpdateChangelogInput {
  * Parameters for listing changelog entries
  */
 export interface ListChangelogParams {
+  categoryId?: ChangelogCategoryId
   search?: string
   /** Filter by status */
   status?: 'draft' | 'scheduled' | 'published' | 'all'

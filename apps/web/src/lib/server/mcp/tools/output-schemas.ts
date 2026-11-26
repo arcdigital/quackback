@@ -55,6 +55,10 @@ export const TOOL_OUTPUT_SCHEMAS: Readonly<Record<string, z.ZodType>> = {
     activities: z.array(item).describe('The post’s activity, newest first'),
     untrusted,
   }),
+  list_changelog_categories: z.looseObject({
+    categories: z.array(item).describe('Changelog categories available to authors'),
+    untrusted,
+  }),
   list_conversations: page('conversations', 'Support conversations, most recent first'),
   get_conversation: z.looseObject({
     conversation: item,

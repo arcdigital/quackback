@@ -1,4 +1,5 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
+import { changelogCategoryIdSchema } from '@/lib/shared/schemas/changelog'
 import { z } from 'zod'
 import { ChangelogList } from '@/components/admin/changelog/changelog-list'
 import { blankOmittedSearchKeys } from '@/lib/shared/route-search'
@@ -7,6 +8,7 @@ import { AdminPageGate } from '@/components/admin/admin-page-gate'
 import { seedAdminAreas } from '@/lib/shared/i18n'
 
 const searchSchema = z.object({
+  categoryId: changelogCategoryIdSchema.optional().catch(undefined),
   status: z.enum(['draft', 'scheduled', 'published']).optional().catch(undefined),
   entry: z.string().optional(), // Entry ID for modal view
   search: z.string().optional(),

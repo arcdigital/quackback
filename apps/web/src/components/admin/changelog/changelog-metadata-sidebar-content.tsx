@@ -46,11 +46,20 @@ import {
   SpeakerWaveIcon,
 } from '@heroicons/react/24/outline'
 
+export type SelectedChangelogPost = {
+  id: PostId
+  title: string
+  voteCount: number
+  authorName?: string | null
+  boardSlug?: string
+  createdAt?: string | Date
+}
+
 export interface ChangelogMetadataSidebarContentProps {
   publishState: PublishState
   onPublishStateChange: (state: PublishState) => void
-  linkedPostIds: PostId[]
-  onLinkedPostsChange: (postIds: PostId[]) => void
+  selectedPosts: SelectedChangelogPost[]
+  onLinkedPostsChange: (posts: SelectedChangelogPost[]) => void
   categoryIds: ChangelogCategoryId[]
   onCategoriesChange: (categoryIds: ChangelogCategoryId[]) => void
   notify: boolean
@@ -99,7 +108,7 @@ const PUBLISH_STATUS_COLORS = [
 export function ChangelogMetadataSidebarContent({
   publishState,
   onPublishStateChange,
-  linkedPostIds,
+  selectedPosts,
   onLinkedPostsChange,
   categoryIds,
   onCategoriesChange,
@@ -183,8 +192,7 @@ export function ChangelogMetadataSidebarContent({
     staleTime: 30 * 1000,
   })
 
-  // Get selected post details
-  const selectedPosts = posts.filter((p) => linkedPostIds.includes(p.id))
+  const linkedPostIds = selectedPosts.map((post) => post.id)
 
   const handleStatusChange = (value: string) => {
     const type = value as 'draft' | 'scheduled' | 'published'
@@ -212,16 +220,17 @@ export function ChangelogMetadataSidebarContent({
     }
   }
 
-  const handleTogglePost = (postId: PostId) => {
+  const handleTogglePost = (post: SelectedChangelogPost) => {
+    const postId = post.id
     if (linkedPostIds.includes(postId)) {
-      onLinkedPostsChange(linkedPostIds.filter((id) => id !== postId))
+      onLinkedPostsChange(selectedPosts.filter((post) => post.id !== postId))
     } else {
-      onLinkedPostsChange([...linkedPostIds, postId])
+      onLinkedPostsChange([...selectedPosts, post])
     }
   }
 
   const handleRemovePost = (postId: PostId) => {
-    onLinkedPostsChange(linkedPostIds.filter((id) => id !== postId))
+    onLinkedPostsChange(selectedPosts.filter((post) => post.id !== postId))
   }
 
   return (
@@ -571,7 +580,7 @@ export function ChangelogMetadataSidebarContent({
                       return (
                         <div
                           key={post.id}
-                          onClick={() => handleTogglePost(post.id)}
+                          onClick={() => handleTogglePost(post)}
                           className={cn(
                             'relative flex items-start gap-2.5 cursor-pointer select-none rounded-sm px-2 py-1.5 text-sm outline-none hover:bg-accent hover:text-accent-foreground',
                             isSelected && 'bg-accent/50'
@@ -615,20 +624,22 @@ export function ChangelogMetadataSidebarContent({
                   <p dir="auto" className="truncate text-xs font-medium leading-snug">
                     {post.title}
                   </p>
-                  <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                    {post.authorName ? (
-                      <span dir="auto">{post.authorName}</span>
-                    ) : (
-                      intl.formatMessage({
-                        id: 'admin.changelog.sidebar.anonymous',
-                        defaultMessage: 'Anonymous',
-                      })
-                    )}
-                    <span className="px-1 text-muted-foreground/50">·</span>
-                    <span dir="auto">{post.boardSlug}</span>
-                    <span className="px-1 text-muted-foreground/50">·</span>
-                    <TimeAgo date={post.createdAt} />
-                  </p>
+                  {post.createdAt && (
+                    <p className="mt-0.5 truncate text-xs text-muted-foreground">
+                      {post.authorName ? (
+                        <span dir="auto">{post.authorName}</span>
+                      ) : (
+                        intl.formatMessage({
+                          id: 'admin.changelog.sidebar.anonymous',
+                          defaultMessage: 'Anonymous',
+                        })
+                      )}
+                      <span className="px-1 text-muted-foreground/50">·</span>
+                      <span dir="auto">{post.boardSlug}</span>
+                      <span className="px-1 text-muted-foreground/50">·</span>
+                      <TimeAgo date={post.createdAt} />
+                    </p>
+                  )}
                 </div>
                 <div className="absolute end-1 top-1 opacity-0 transition-opacity group-hover:opacity-100">
                   <ListItemRemoveButton

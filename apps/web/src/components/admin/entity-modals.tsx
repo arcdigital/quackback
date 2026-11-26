@@ -87,7 +87,7 @@ export function ChangelogModal({ entryId: urlEntryId }: { entryId: string | unde
     >
       {validatedId && (
         <AreaMessages area="adminProduct">
-          <ChangelogModalContent entryId={validatedId} onClose={close} />
+          <ChangelogModalContent key={validatedId} entryId={validatedId} onClose={close} />
         </AreaMessages>
       )}
     </UrlModalShell>

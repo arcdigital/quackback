@@ -16,11 +16,12 @@ import {
   inArray,
   sql,
 } from '@/lib/server/db'
-import type { ChangelogId, PostStatusId } from '@quackback/ids'
+import type { ChangelogCategoryId, ChangelogId, PostStatusId } from '@quackback/ids'
 import { NotFoundError } from '@/lib/shared/errors'
 import { computeStatus } from './changelog.service'
 import {
   getCategoriesForEntries,
+  entryHasCategory,
   categoryGateAllows,
   categoryGateCondition,
 } from './changelog-category.service'
@@ -229,6 +230,7 @@ export async function getPublicChangelogById(
  */
 export async function listPublicChangelogs(
   params: {
+    categoryId?: ChangelogCategoryId
     cursor?: string
     limit?: number
   },
@@ -244,6 +246,8 @@ export async function listPublicChangelogs(
     ...publicChangelogConditions(now),
     categoryGateCondition(actor, changelogEntries.id),
   ]
+
+  if (params.categoryId) conditions.push(entryHasCategory(changelogEntries.id, params.categoryId))
 
   // Cursor-based pagination. The lookup does NOT filter on deletedAt:
   // if an admin deleted the cursor row between page load and "Load

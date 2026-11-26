@@ -22,7 +22,7 @@ import {
 } from '@/lib/server/db'
 import type { BoardId, ChangelogId, PrincipalId, PostId, PostStatusId } from '@quackback/ids'
 import { computeStatus } from './changelog.service'
-import { getCategoriesForEntries } from './changelog-category.service'
+import { getCategoriesForEntries, entryHasCategory } from './changelog-category.service'
 import { contentJsonForClient } from '@/lib/server/content/storage-read-urls'
 import { resignStoredAssetUrl } from '@/lib/server/storage/s3'
 import type {
@@ -49,6 +49,8 @@ export async function listChangelogs(params: ListChangelogParams): Promise<Chang
 
   // Build where conditions - always exclude soft-deleted entries
   const conditions: SQL<unknown>[] = [isNull(changelogEntries.deletedAt)]
+
+  if (params.categoryId) conditions.push(entryHasCategory(changelogEntries.id, params.categoryId))
 
   if (params.search?.trim()) {
     conditions.push(

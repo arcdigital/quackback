@@ -1,3 +1,4 @@
+import type { ChangelogCategoryId } from '@quackback/ids'
 import { useNavigate } from '@tanstack/react-router'
 import { Route } from '@/routes/admin/changelog'
 import { useMemo, useCallback } from 'react'
@@ -7,6 +8,7 @@ export type ChangelogStatusFilter = 'all' | 'draft' | 'scheduled' | 'published'
 
 export interface ChangelogFilters {
   status: ChangelogStatusFilter
+  categoryId?: ChangelogCategoryId
   search?: string
   sort: ChangelogSort
 }
@@ -18,10 +20,11 @@ export function useChangelogFilters() {
   const filters: ChangelogFilters = useMemo(
     () => ({
       status: search.status ?? 'all',
+      categoryId: search.categoryId,
       search: search.search,
       sort: search.sort ?? 'newest',
     }),
-    [search.status, search.search, search.sort]
+    [search.categoryId, search.status, search.search, search.sort]
   )
 
   const setFilters = useCallback(
@@ -30,6 +33,7 @@ export function useChangelogFilters() {
         to: '/admin/changelog',
         search: {
           ...search,
+          ...('categoryId' in updates && { categoryId: updates.categoryId }),
           ...('status' in updates && {
             status: updates.status === 'all' ? undefined : updates.status,
           }),
@@ -55,8 +59,8 @@ export function useChangelogFilters() {
   }, [navigate])
 
   const hasActiveFilters = useMemo(() => {
-    return filters.status !== 'all'
-  }, [filters.status])
+    return filters.status !== 'all' || !!filters.categoryId
+  }, [filters.status, filters.categoryId])
 
   return {
     filters,

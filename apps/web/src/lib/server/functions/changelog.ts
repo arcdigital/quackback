@@ -184,6 +184,7 @@ export const listChangelogsFn = createServerFn({ method: 'GET' })
 
     const result = await listChangelogs({
       status: data.status,
+      categoryId: data.categoryId as ChangelogCategoryId | undefined,
       cursor: data.cursor,
       limit: data.limit,
       sort: data.sort,
@@ -305,6 +306,7 @@ async function listReadableChangelogs(
 
   const result = await listPublicChangelogs(
     {
+      categoryId: data.categoryId as ChangelogCategoryId | undefined,
       cursor: data.cursor,
       limit: data.limit,
     },

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useState } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useIntl, FormattedMessage } from 'react-intl'
 import { Button } from '@/components/ui/button'
@@ -12,26 +12,15 @@ import { DEFAULT_LOCALE } from '@/lib/shared/i18n'
 import { useVisitorLocale } from '@/lib/client/hooks/use-root-context'
 
 export function ChangelogListPublic() {
+  const [activeCategoryId, setActiveCategoryId] = useState<ChangelogCategoryId | null>(null)
   const intl = useIntl()
   const locale = useVisitorLocale() ?? DEFAULT_LOCALE
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } = useInfiniteQuery(
-    publicChangelogQueries.list(locale)
+    publicChangelogQueries.list(locale, activeCategoryId ?? undefined)
   )
   const { data: categories = [] } = useQuery(changelogCategoryQueries.list())
-  const [activeCategoryId, setActiveCategoryId] = useState<ChangelogCategoryId | null>(null)
 
-  const allEntries = data?.pages.flatMap((page) => page.items) ?? []
-
-  // Only offer chips for categories that actually appear on a loaded entry,
-  // so the filter row never shows a label with nothing to show for it.
-  const categoriesInUse = useMemo(() => {
-    const usedIds = new Set(allEntries.flatMap((e) => e.categories.map((c) => c.id)))
-    return categories.filter((c) => usedIds.has(c.id))
-  }, [categories, allEntries])
-
-  const entries = activeCategoryId
-    ? allEntries.filter((e) => e.categories.some((c) => c.id === activeCategoryId))
-    : allEntries
+  const entries = data?.pages.flatMap((page) => page.items) ?? []
 
   if (isLoading) {
     return (
@@ -45,7 +34,7 @@ export function ChangelogListPublic() {
 
   return (
     <div>
-      {categoriesInUse.length > 0 && (
+      {categories.length > 0 && (
         <div className="mb-8 flex flex-wrap items-center gap-1.5">
           <button
             type="button"
@@ -59,7 +48,7 @@ export function ChangelogListPublic() {
           >
             {intl.formatMessage({ id: 'portal.changelog.filter.all', defaultMessage: 'All' })}
           </button>
-          {categoriesInUse.map((category) => (
+          {categories.map((category) => (
             <button
               key={category.id}
               type="button"

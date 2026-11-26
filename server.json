@@ -22,6 +22,10 @@
   ],
   "tools": [
     {
+      "name": "list_changelog_categories",
+      "description": "List the IDs, names and colors of changelog categories"
+    },
+    {
       "name": "create_changelog",
       "description": "Create a changelog entry"
     },

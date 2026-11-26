@@ -117,7 +117,11 @@ export function ChangelogList() {
   })
 
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } = useInfiniteQuery(
-    changelogQueries.list({ status: filters.status, sort: filters.sort })
+    changelogQueries.list({
+      status: filters.status,
+      sort: filters.sort,
+      categoryId: filters.categoryId,
+    })
   )
 
   const loadMoreRef = useInfiniteScroll({
@@ -204,6 +208,8 @@ export function ChangelogList() {
         })}
         filters={
           <ChangelogFiltersPanel
+            categoryId={filters.categoryId}
+            onCategoryChange={(categoryId) => setFilters({ categoryId })}
             status={filters.status}
             onStatusChange={(status) => setFilters({ status })}
           />
@@ -225,6 +231,8 @@ export function ChangelogList() {
             onSortChange={(sort) => setFilters({ sort: sort as ChangelogSort })}
             filters={
               <ChangelogFilterButton
+                categoryId={filters.categoryId}
+                onCategoryChange={(categoryId) => setFilters({ categoryId })}
                 status={filters.status}
                 onStatusChange={(status) => setFilters({ status })}
               />

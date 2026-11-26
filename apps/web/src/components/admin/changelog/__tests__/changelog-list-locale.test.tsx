@@ -5,12 +5,13 @@
  * are translated, with no English left over.
  */
 import { afterEach, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { IntlProvider } from 'react-intl'
 import de from '@/locales/de.json'
 
 vi.mock('@tanstack/react-query', () => ({
+  useQuery: () => ({ data: [{ id: 'release', name: 'Produkt' }] }),
   useInfiniteQuery: () => ({
     data: { pages: [{ items: [] }] },
     fetchNextPage: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock('@/routes/admin/changelog', () => ({
   Route: { fullPath: '/admin/changelog', useSearch: () => ({}) },
 }))
 vi.mock('@/lib/client/queries/changelog', () => ({
+  changelogCategoryQueries: { list: () => ({ queryKey: ['changelog-categories'] }) },
   changelogQueries: { list: (params: unknown) => ({ queryKey: ['changelog-list', params] }) },
 }))
 vi.mock('@/lib/client/mutations/changelog', () => ({
@@ -60,9 +62,11 @@ it('renders the list in German, headed by the sidebar word', async () => {
   expect(screen.getByRole('heading', { name: de['admin.nav.changelog'] })).toBeTruthy()
   expect(screen.getByPlaceholderText('Einträge durchsuchen …')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Neuer Eintrag' })).toBeTruthy()
+  const categories = screen.getByRole('combobox', { name: /Labels/ })
+  expect(within(categories).getByRole('option', { name: 'Alle' })).toBeTruthy()
   expect(screen.getByRole('button', { name: /Sortieren: Neueste/ })).toBeTruthy()
   for (const status of ['Alle', 'Entwurf', 'Geplant', 'Veröffentlicht']) {
-    expect(screen.getByText(status)).toBeTruthy()
+    expect(within(screen.getByRole('listbox')).getByRole('option', { name: status })).toBeTruthy()
   }
   await userEvent.setup().click(screen.getByRole('button', { name: 'Filtern' }))
   expect(screen.getAllByRole('button', { name: 'Geplant' }).length).toBeGreaterThan(0)
