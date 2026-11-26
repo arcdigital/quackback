@@ -33,6 +33,7 @@ import {
   MergeInfoBanner,
   MergeOthersDialog,
 } from '@/components/admin/feedback/merge-section'
+import { generatePostSummaryFn } from '@/lib/server/functions/post-summary'
 import { AiSummaryCard } from '@/components/admin/feedback/ai-summary-card'
 import { SimilarPostsCard } from '@/components/admin/feedback/similar-posts-card'
 import { PostActivityTimeline } from '@/components/admin/feedback/detail/post-activity-timeline'
@@ -104,6 +105,12 @@ export const PostModalContent = memo(function PostModalContent({
   const { data: statuses = [] } = useQuery(adminQueries.statuses())
   const { data: boards = [] } = useQuery(adminQueries.boards())
 
+  const canGenerateSummary = usePermission(PERMISSIONS.POST_EDIT)
+  const generateSummary = useMutation({
+    mutationFn: (id: PostId) => generatePostSummaryFn({ data: { id } }),
+    onSuccess: (_, id) => queryClient.invalidateQueries({ queryKey: inboxKeys.detail(id) }),
+    onError: (error) => toastError(error, 'Failed to generate summary'),
+  })
   // Owner (assignee) control — gated on post.set_owner. The roster is fetched
   // via the same post.set_owner-gated fn the portal uses; the current owner is
   // resolved from it against the post's ownerPrincipalId (already in payload).
@@ -470,6 +477,20 @@ export const PostModalContent = memo(function PostModalContent({
 
               {/* AI section — summary + similar posts */}
               <div className="mt-8 space-y-3">
+                {canGenerateSummary && !post.deletedAt && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={generateSummary.isPending}
+                    onClick={() => generateSummary.mutate(postId)}
+                  >
+                    {generateSummary.isPending
+                      ? 'Generating…'
+                      : post.summaryJson
+                        ? 'Regenerate AI summary'
+                        : 'Generate AI summary'}
+                  </Button>
+                )}
                 {post.summaryJson && (
                   <AiSummaryCard
                     summaryJson={post.summaryJson}
