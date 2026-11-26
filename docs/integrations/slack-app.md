@@ -4,8 +4,8 @@ Quackback answers linked teammates in channel threads and DMs, and proposes feed
 
 ## Self-hosted setup
 
-1. Create a Slack app from [the manifest](./slack-app-manifest.json). Replace the OAuth redirect URL with `https://YOUR_HOST/oauth/slack/callback`.
-2. Replace the events, interactions, commands and options URLs with `https://YOUR_HOST/api/integrations/slack/hooks/events`, `/interactions`, `/commands` and `/options` respectively. Keep the last path segment specific to each URL.
+1. Create a Slack app from [the manifest](./slack-app-manifest.json). Replace `https://YOUR_HOST` in the OAuth redirect URL with your browser-facing `BASE_URL`.
+2. Replace `https://YOUR_WEBHOOK_HOST` in all four request URLs with `WEBHOOK_BASE_URL` (or `BASE_URL` when unset). Slack sends signed POSTs to `/api/integrations/slack/hooks/{events,interactions,commands,options}`.
 3. Under Settings → Integrations → Slack, save the app's Client ID, Client Secret and Signing Secret. Leave `INTEGRATION_OAUTH_GATEWAY_URL` unset. Single tenancy accepts direct Slack signatures without gateway authentication.
 4. Connect Slack. If already connected, reconnect to grant the assistant scopes. Enable **AI assistant in Slack** on the integration card.
 5. Invite the app to a channel and mention it in a thread, DM it, or use `/quackback`. The **Send to Quackback** message shortcut proposes feedback. The slash command responds ephemerally.
