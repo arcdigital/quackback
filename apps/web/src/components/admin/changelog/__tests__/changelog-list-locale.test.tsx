@@ -11,6 +11,7 @@ import { IntlProvider } from 'react-intl'
 import de from '@/locales/de.json'
 
 vi.mock('@tanstack/react-query', () => ({
+  useQuery: () => ({ data: [{ id: 'release', name: 'Produkt' }] }),
   useInfiniteQuery: () => ({
     data: { pages: [{ items: [] }] },
     fetchNextPage: vi.fn(),
@@ -26,6 +27,7 @@ vi.mock('@/routes/admin/changelog', () => ({
   Route: { fullPath: '/admin/changelog', useSearch: () => ({}) },
 }))
 vi.mock('@/lib/client/queries/changelog', () => ({
+  changelogCategoryQueries: { list: () => ({ queryKey: ['changelog-categories'] }) },
   changelogQueries: { list: (params: unknown) => ({ queryKey: ['changelog-list', params] }) },
 }))
 vi.mock('@/lib/client/mutations/changelog', () => ({
@@ -60,6 +62,7 @@ it('renders the list in German, headed by the sidebar word', async () => {
   expect(screen.getByRole('heading', { name: de['admin.nav.changelog'] })).toBeTruthy()
   expect(screen.getByPlaceholderText('Einträge durchsuchen …')).toBeTruthy()
   expect(screen.getByRole('button', { name: 'Neuer Eintrag' })).toBeTruthy()
+  expect(screen.getByRole('option', { name: 'Alle Kategorien' })).toBeTruthy()
   expect(screen.getByRole('button', { name: /Sortieren: Neueste/ })).toBeTruthy()
   for (const status of ['Alle', 'Entwurf', 'Geplant', 'Veröffentlicht']) {
     expect(screen.getByText(status)).toBeTruthy()

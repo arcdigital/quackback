@@ -1,3 +1,6 @@
+import type { ChangelogCategoryId } from '@quackback/ids'
+import { useQuery } from '@tanstack/react-query'
+import { changelogCategoryQueries } from '@/lib/client/queries/changelog'
 import { useMemo, useState } from 'react'
 import { defineMessages, useIntl } from 'react-intl'
 import { MegaphoneIcon } from '@heroicons/react/16/solid'
@@ -10,6 +13,8 @@ import { FilterList } from '@/components/admin/feedback/single-select-filter-lis
 import type { ChangelogStatusFilter } from './use-changelog-filters'
 
 interface ChangelogFiltersProps {
+  categoryId?: ChangelogCategoryId
+  onCategoryChange: (categoryId?: ChangelogCategoryId) => void
   status: ChangelogStatusFilter
   onStatusChange: (status: ChangelogStatusFilter) => void
 }
@@ -20,6 +25,8 @@ const messages = defineMessages({
   scheduled: { id: 'admin.changelog.status.scheduled', defaultMessage: 'Scheduled' },
   published: { id: 'admin.changelog.status.published', defaultMessage: 'Published' },
   status: { id: 'admin.changelog.filters.status', defaultMessage: 'Status' },
+  category: { id: 'admin.changelog.filters.category', defaultMessage: 'Category' },
+  allCategories: { id: 'admin.changelog.filters.allCategories', defaultMessage: 'All categories' },
   filter: { id: 'admin.changelog.filters.add', defaultMessage: 'Filter' },
   newest: { id: 'admin.changelog.sort.newest', defaultMessage: 'Newest' },
   oldest: { id: 'admin.changelog.sort.oldest', defaultMessage: 'Oldest' },
@@ -41,7 +48,39 @@ function useChangelogStatuses() {
   )
 }
 
-export function ChangelogFiltersPanel({ status, onStatusChange }: ChangelogFiltersProps) {
+function CategoryFilter({
+  categoryId,
+  onCategoryChange,
+}: Pick<ChangelogFiltersProps, 'categoryId' | 'onCategoryChange'>) {
+  const intl = useIntl()
+  const { data: categories = [] } = useQuery(changelogCategoryQueries.list())
+  if (!categories.length) return null
+  return (
+    <label className="grid gap-1 p-2 text-xs">
+      {intl.formatMessage(messages.category)}
+      <select
+        className="bg-background"
+        value={categoryId ?? ''}
+        onChange={(event) =>
+          onCategoryChange(categories.find((c) => c.id === event.target.value)?.id)
+        }
+      >
+        <option value="">{intl.formatMessage(messages.allCategories)}</option>
+        {categories.map((c) => (
+          <option value={c.id} key={c.id}>
+            {c.name}
+          </option>
+        ))}
+      </select>
+    </label>
+  )
+}
+
+export function ChangelogFiltersPanel({
+  status,
+  onStatusChange,
+  ...category
+}: ChangelogFiltersProps) {
   const intl = useIntl()
   const statuses = useChangelogStatuses()
   return (
@@ -65,6 +104,7 @@ export function ChangelogFiltersPanel({ status, onStatusChange }: ChangelogFilte
           )}
         />
       </FilterSection>
+      <CategoryFilter {...category} />
     </div>
   )
 }
@@ -84,7 +124,11 @@ export function useChangelogSortOptions(): Array<{ value: ChangelogSort; label: 
 }
 
 /** The Filter control for the list toolbar: picks an entry status. */
-export function ChangelogFilterButton({ status, onStatusChange }: ChangelogFiltersProps) {
+export function ChangelogFilterButton({
+  status,
+  onStatusChange,
+  ...category
+}: ChangelogFiltersProps) {
   const intl = useIntl()
   const statuses = useChangelogStatuses()
   const [open, setOpen] = useState(false)
@@ -111,6 +155,7 @@ export function ChangelogFilterButton({ status, onStatusChange }: ChangelogFilte
             {item.name}
           </button>
         ))}
+        <CategoryFilter {...category} />
       </PopoverContent>
     </Popover>
   )

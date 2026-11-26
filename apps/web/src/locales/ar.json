@@ -1656,6 +1656,8 @@
   "admin.changelog.status.scheduled": "مجدول",
   "admin.changelog.status.published": "منشور",
   "admin.changelog.filters.status": "الحالة",
+  "admin.changelog.filters.category": "الفئة",
+  "admin.changelog.filters.allCategories": "كل الفئات",
   "admin.changelog.filters.add": "تصفية",
   "admin.changelog.sort.newest": "الأحدث",
   "admin.changelog.sort.oldest": "الأقدم",

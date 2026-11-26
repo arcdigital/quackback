@@ -21,6 +21,7 @@ export const TOOL_SCOPES: Readonly<Record<string, McpScope>> = {
   update_comment: 'write:feedback',
   delete_comment: 'write:feedback',
   react_to_comment: 'write:feedback',
+  list_changelog_categories: 'read:feedback',
   create_changelog: 'write:changelog',
   update_changelog: 'write:changelog',
   delete_changelog: 'write:changelog',

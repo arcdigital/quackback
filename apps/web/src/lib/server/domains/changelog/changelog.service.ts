@@ -139,7 +139,7 @@ export async function createChangelog(
       await linkPostsToChangelog(tx, created.id, input.linkedPostIds)
     }
     if (input.categoryIds && input.categoryIds.length > 0) {
-      await setEntryCategories(created.id, input.categoryIds, tx)
+      await setEntryCategories(created.id, input.categoryIds, tx, input.requireAllCategories)
     }
     return created
   })
@@ -285,7 +285,7 @@ export async function updateChangelog(
       }
     }
     if (input.categoryIds !== undefined) {
-      await setEntryCategories(id, input.categoryIds, tx)
+      await setEntryCategories(id, input.categoryIds, tx, input.requireAllCategories)
     }
   })
 

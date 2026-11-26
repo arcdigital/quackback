@@ -9,14 +9,17 @@ import { INITIAL_SESSION_VERSION, widgetQueryKeys } from '@/lib/client/hooks/use
 const STALE_TIME_MEDIUM = 60 * 1000
 
 /** Identity-aware changelog feed for the widget (Bearer + sessionVersion). */
-export function widgetChangelogListQuery(sessionVersion: number) {
+export function widgetChangelogListQuery(sessionVersion: number, categoryId?: string) {
   return infiniteQueryOptions({
-    queryKey: widgetQueryKeys.changelogList.bySession(sessionVersion),
+    queryKey: categoryId
+      ? [...widgetQueryKeys.changelogList.bySession(sessionVersion), categoryId]
+      : widgetQueryKeys.changelogList.bySession(sessionVersion),
     queryFn: ({ pageParam }) =>
       widgetListPublicChangelogsFn({
         data: {
           cursor: pageParam,
           limit: 10,
+          categoryId,
         },
         headers: getWidgetAuthHeaders(),
       }),
@@ -36,18 +39,16 @@ export function widgetChangelogLabelsQuery(sessionVersion: number) {
   })
 }
 
-/**
- * Drop a changelog category the current session's visible entries no longer
- * contain. Wait until the feed is in and lookahead has finished, and skip
- * the anonymous first paint so identify can still grant a gated segment.
- */
+/** Wait for this session's labels before dropping a previously selected category. */
 export function shouldClearUnavailableChangelogCategory(
   activeCategoryId: string | null,
-  categoriesInUse: ReadonlyArray<{ id: string }>,
-  options: { sessionVersion: number; listReady: boolean; stillLooking: boolean }
-): boolean {
-  if (options.sessionVersion === INITIAL_SESSION_VERSION) return false
-  if (!options.listReady || options.stillLooking) return false
-  if (!activeCategoryId) return false
-  return !categoriesInUse.some((c) => c.id === activeCategoryId)
+  categories: ReadonlyArray<{ id: string }> | undefined,
+  sessionVersion: number
+) {
+  return (
+    !!activeCategoryId &&
+    sessionVersion !== INITIAL_SESSION_VERSION &&
+    !!categories &&
+    !categories.some((category) => category.id === activeCategoryId)
+  )
 }

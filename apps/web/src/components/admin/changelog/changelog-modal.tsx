@@ -17,14 +17,12 @@ import { Form } from '@/components/ui/form'
 import { ChangelogFormFields } from './changelog-form-fields'
 import { ChangelogMetadataSidebar } from './changelog-metadata-sidebar'
 import { useWorkspaceLauncherUpdates } from './use-workspace-announces'
-import { ChangelogMetadataSidebarContent } from './changelog-metadata-sidebar-content'
-import { toPublishState, type PublishState } from '@/lib/shared/schemas/changelog'
 import {
-  type ChangelogId,
-  type PostId,
-  type ChangelogCategoryId,
-  type SegmentId,
-} from '@quackback/ids'
+  ChangelogMetadataSidebarContent,
+  type SelectedChangelogPost,
+} from './changelog-metadata-sidebar-content'
+import { toPublishState, type PublishState } from '@/lib/shared/schemas/changelog'
+import { type ChangelogId, type ChangelogCategoryId, type SegmentId } from '@quackback/ids'
 import type { JSONContent } from '@tiptap/react'
 import type { EditorDocument } from '@/components/ui/rich-text-editor'
 
@@ -35,7 +33,7 @@ interface ChangelogModalContentProps {
 
 export function ChangelogModalContent({ entryId, onClose }: ChangelogModalContentProps) {
   const [contentJson, setContentJson] = useState<JSONContent | null>(null)
-  const [linkedPostIds, setLinkedPostIds] = useState<PostId[]>([])
+  const [selectedPosts, setSelectedPosts] = useState<SelectedChangelogPost[]>([])
   const [categoryIds, setCategoryIds] = useState<ChangelogCategoryId[]>([])
   const [notify, setNotify] = useState(true)
   const [segmentIds, setSegmentIds] = useState<SegmentId[]>([])
@@ -75,7 +73,7 @@ export function ChangelogModalContent({ entryId, onClose }: ChangelogModalConten
       form.setValue('title', entry.title)
       form.setValue('content', entry.content)
       setContentJson(entry.contentJson as JSONContent | null)
-      setLinkedPostIds(entry.linkedPosts.map((p) => p.id))
+      setSelectedPosts(entry.linkedPosts)
       setCategoryIds(entry.categories.map((c) => c.id))
       setPublishState(toPublishState(entry.status, entry.publishedAt))
       setDisplayDateOverride(entry.displayDate ? new Date(entry.displayDate) : undefined)
@@ -138,7 +136,7 @@ export function ChangelogModalContent({ entryId, onClose }: ChangelogModalConten
         title: data.title,
         content: data.content,
         contentJson: contentJson as TiptapContent | null,
-        linkedPostIds,
+        linkedPostIds: selectedPosts.map((post) => post.id),
         categoryIds,
         publishState,
         notify,
@@ -215,8 +213,8 @@ export function ChangelogModalContent({ entryId, onClose }: ChangelogModalConten
           <ChangelogMetadataSidebar
             publishState={publishState}
             onPublishStateChange={setPublishState}
-            linkedPostIds={linkedPostIds}
-            onLinkedPostsChange={setLinkedPostIds}
+            selectedPosts={selectedPosts}
+            onLinkedPostsChange={setSelectedPosts}
             categoryIds={categoryIds}
             onCategoriesChange={setCategoryIds}
             notify={notify}
@@ -258,8 +256,8 @@ export function ChangelogModalContent({ entryId, onClose }: ChangelogModalConten
                 <ChangelogMetadataSidebarContent
                   publishState={publishState}
                   onPublishStateChange={setPublishState}
-                  linkedPostIds={linkedPostIds}
-                  onLinkedPostsChange={setLinkedPostIds}
+                  selectedPosts={selectedPosts}
+                  onLinkedPostsChange={setSelectedPosts}
                   categoryIds={categoryIds}
                   onCategoriesChange={setCategoryIds}
                   notify={notify}

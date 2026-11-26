@@ -36,7 +36,7 @@ vi.mock('@/lib/client/hooks/use-image-upload', () => ({
 }))
 
 import { ChangelogMetadataSidebarContent } from '../changelog-metadata-sidebar-content'
-import type { SegmentId } from '@quackback/ids'
+import { createId, type SegmentId } from '@quackback/ids'
 
 afterEach(cleanup)
 
@@ -48,7 +48,7 @@ function renderWithClient(ui: ReactElement) {
 const baseProps = {
   publishState: { type: 'published' as const },
   onPublishStateChange: () => {},
-  linkedPostIds: [],
+  selectedPosts: [],
   onLinkedPostsChange: () => {},
   categoryIds: [],
   onCategoriesChange: () => {},
@@ -57,6 +57,23 @@ const baseProps = {
 }
 
 describe('<ChangelogMetadataSidebarContent> segment picker', () => {
+  it('keeps a previously linked post visible and removable outside the search results', async () => {
+    hoisted.listSegmentsFn.mockResolvedValue([])
+    hoisted.searchShippedPostsFn.mockResolvedValue([])
+    const onLinkedPostsChange = vi.fn()
+    const post = { id: createId('post'), title: 'An older linked post', voteCount: 13 }
+    renderWithClient(
+      <ChangelogMetadataSidebarContent
+        {...baseProps}
+        selectedPosts={[post]}
+        onLinkedPostsChange={onLinkedPostsChange}
+      />
+    )
+    expect(await screen.findByText(post.title)).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Remove ' + post.title }))
+    expect(onLinkedPostsChange).toHaveBeenCalledWith([])
+  })
+
   it('lists every segment and defaults to everyone (nothing selected)', async () => {
     hoisted.listSegmentsFn.mockResolvedValue(SEGMENTS)
     hoisted.searchShippedPostsFn.mockResolvedValue([])

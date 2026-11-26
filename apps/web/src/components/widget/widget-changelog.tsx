@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { FormattedMessage } from 'react-intl'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -46,25 +46,22 @@ const lastVisit: {
   seenBaselines: new Map(),
 }
 
-/** Filtered pages to pull ahead before conceding "nothing in this category". */
-const FILTER_LOOKAHEAD_MIN_ROWS = 3
-
 export function WidgetChangelog({ teamName, onEntrySelect }: WidgetChangelogProps) {
-  const { sessionVersion, user, identityResolved } = useWidgetAuth()
-  // Null until the identity round trip settles: until then no marker is read
-  // or advanced, so nothing lands under the wrong person.
-  const scope = seenScope(user, identityResolved)
-  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isFetchNextPageError, isLoading } =
-    useInfiniteQuery(widgetChangelogListQuery(sessionVersion))
-  const { data: categories = [] } = useQuery(widgetChangelogLabelsQuery(sessionVersion))
   const [activeCategoryId, setActiveCategoryId] = useState<ChangelogCategoryId | null>(
     lastVisit.categoryId
   )
+  const { sessionVersion, user, identityResolved } = useWidgetAuth()
+  // Wait until identify settles before advancing a person's seen marker.
+  const scope = seenScope(user, identityResolved)
+  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } = useInfiniteQuery(
+    widgetChangelogListQuery(sessionVersion, activeCategoryId ?? undefined)
+  )
+  const { data: categories } = useQuery(widgetChangelogLabelsQuery(sessionVersion))
   useEffect(() => {
     lastVisit.categoryId = activeCategoryId
   }, [activeCategoryId])
 
-  const allEntries = data?.pages.flatMap((page) => page.items) ?? []
+  const entries = data?.pages.flatMap((page) => page.items) ?? []
 
   // The launcher badge counted unread entries; the list should show which.
   // Capture each person's seen marker once per session, when the list first
@@ -77,15 +74,6 @@ export function WidgetChangelog({ teamName, onEntrySelect }: WidgetChangelogProp
   const baseline = seenBaseline ? new Date(seenBaseline).getTime() : null
   const isNew = (publishedAt: string) =>
     baseline !== null && new Date(publishedAt).getTime() > baseline
-
-  const categoriesInUse = useMemo(() => {
-    const usedIds = new Set(allEntries.flatMap((e) => e.categories.map((c) => c.id)))
-    return categories.filter((c) => usedIds.has(c.id))
-  }, [categories, allEntries])
-
-  const entries = activeCategoryId
-    ? allEntries.filter((e) => e.categories.some((c) => c.id === activeCategoryId))
-    : allEntries
 
   // Entries on screen are seen: advance the visitor's marker to the newest
   // VISIBLE entry so the launcher badge clears. The list is newest-first, so
@@ -107,41 +95,10 @@ export function WidgetChangelog({ teamName, onEntrySelect }: WidgetChangelogProp
     onLoadMore: fetchNextPage,
   })
 
-  // Filtering is client-side over the pages loaded so far, so a sparse
-  // category could show "nothing yet" while later pages hold matches. Pull
-  // pages ahead until the filtered list has a few rows (or pages run out).
-  // A failed page stops the automatic pull — otherwise a dead API would be
-  // re-requested in a tight loop — and the empty state shows; the scroll
-  // sentinel below it still retries on the visitor's own scrolling.
-  const filteredLookahead =
-    activeCategoryId !== null &&
-    entries.length < FILTER_LOOKAHEAD_MIN_ROWS &&
-    (hasNextPage ?? false) &&
-    !isFetchNextPageError
   useEffect(() => {
-    if (filteredLookahead && !isFetchingNextPage) void fetchNextPage()
-  }, [filteredLookahead, isFetchingNextPage, fetchNextPage])
-
-  useEffect(() => {
-    if (
-      !shouldClearUnavailableChangelogCategory(activeCategoryId, categoriesInUse, {
-        sessionVersion,
-        listReady: !isLoading && data !== undefined,
-        stillLooking: filteredLookahead || isFetchingNextPage,
-      })
-    ) {
-      return
-    }
-    setActiveCategoryId(null)
-  }, [
-    activeCategoryId,
-    categoriesInUse,
-    data,
-    filteredLookahead,
-    isFetchingNextPage,
-    isLoading,
-    sessionVersion,
-  ])
+    if (shouldClearUnavailableChangelogCategory(activeCategoryId, categories, sessionVersion))
+      setActiveCategoryId(null)
+  }, [activeCategoryId, categories, sessionVersion])
 
   // Scroll restore: put the viewport back where it was once the (cached) list
   // has painted, then track every scroll so the next visit can do the same.
@@ -161,7 +118,7 @@ export function WidgetChangelog({ teamName, onEntrySelect }: WidgetChangelogProp
     return <WidgetChangelogListSkeleton />
   }
 
-  if (allEntries.length === 0) {
+  if (entries.length === 0 && !activeCategoryId) {
     return (
       <div className="flex flex-col h-full items-center justify-center py-10 text-center px-4">
         <NewspaperIcon className="w-8 h-8 text-muted-foreground/30 mb-2" />
@@ -200,7 +157,7 @@ export function WidgetChangelog({ teamName, onEntrySelect }: WidgetChangelogProp
           )}
         </header>
 
-        {categoriesInUse.length > 0 && (
+        {!!categories?.length && (
           <div className="mb-2 flex flex-wrap gap-1 px-1">
             <button
               type="button"
@@ -215,7 +172,7 @@ export function WidgetChangelog({ teamName, onEntrySelect }: WidgetChangelogProp
             >
               <FormattedMessage id="widget.changelog.filter.all" defaultMessage="All" />
             </button>
-            {categoriesInUse.map((category) => (
+            {categories.map((category) => (
               <button
                 key={category.id}
                 type="button"
@@ -234,7 +191,7 @@ export function WidgetChangelog({ teamName, onEntrySelect }: WidgetChangelogProp
           </div>
         )}
 
-        {entries.length === 0 && !filteredLookahead ? (
+        {entries.length === 0 ? (
           <p className="px-1 py-6 text-center text-xs text-muted-foreground">
             <FormattedMessage
               id="widget.changelog.emptyFiltered"

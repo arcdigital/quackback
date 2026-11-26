@@ -1656,6 +1656,8 @@
   "admin.changelog.status.scheduled": "Заплановано",
   "admin.changelog.status.published": "Опубліковано",
   "admin.changelog.filters.status": "Статус",
+  "admin.changelog.filters.category": "Категорія",
+  "admin.changelog.filters.allCategories": "Усі категорії",
   "admin.changelog.filters.add": "Фільтр",
   "admin.changelog.sort.newest": "Найновіші",
   "admin.changelog.sort.oldest": "Найстаріші",

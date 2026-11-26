@@ -26,7 +26,7 @@ const STALE_TIME_MEDIUM = 60 * 1000
 export const changelogKeys = {
   all: ['changelogs'] as const,
   lists: () => [...changelogKeys.all, 'list'] as const,
-  list: (filters: { status?: string; sort?: string }) =>
+  list: (filters: { status?: string; sort?: string; categoryId?: string }) =>
     [...changelogKeys.lists(), filters] as const,
   details: () => [...changelogKeys.all, 'detail'] as const,
   detail: (id: ChangelogId) => [...changelogKeys.details(), id] as const,
@@ -74,6 +74,7 @@ export const changelogSettingsQueries = {
  */
 export const changelogQueries = {
   list: (params: {
+    categoryId?: string
     status?: 'draft' | 'scheduled' | 'published' | 'all'
     sort?: 'newest' | 'oldest'
   }) =>
@@ -83,6 +84,7 @@ export const changelogQueries = {
         listChangelogsFn({
           data: {
             status: params.status,
+            categoryId: params.categoryId,
             sort: params.sort,
             cursor: pageParam,
             limit: 20,
@@ -116,14 +118,17 @@ export const changelogQueries = {
  * Public changelog queries
  */
 export const publicChangelogQueries = {
-  list: () =>
+  list: (categoryId?: string) =>
     infiniteQueryOptions({
-      queryKey: changelogKeys.publicList(),
+      queryKey: categoryId
+        ? [...changelogKeys.publicList(), categoryId]
+        : changelogKeys.publicList(),
       queryFn: ({ pageParam }) =>
         listPublicChangelogsFn({
           data: {
             cursor: pageParam,
             limit: 10,
+            categoryId,
           },
         }),
       initialPageParam: undefined as string | undefined,

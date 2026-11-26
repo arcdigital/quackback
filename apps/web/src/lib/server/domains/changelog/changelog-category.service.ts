@@ -159,9 +159,11 @@ export async function reorderChangelogCategories(ids: ChangelogCategoryId[]): Pr
     .where(inArray(changelogCategories.id, ids))
 }
 
-/**
- * Get the category ids linked to a changelog entry.
- */
+export function entryHasCategory(entryId: AnyPgColumn, categoryId: ChangelogCategoryId): SQL {
+  return sql`EXISTS (SELECT 1 FROM ${changelogEntryCategories} WHERE ${changelogEntryCategories.changelogEntryId} = ${entryId} AND ${eq(changelogEntryCategories.categoryId, categoryId)})`
+}
+
+/** Get the category IDs linked to a changelog entry. */
 export async function getEntryCategoryIds(entryId: ChangelogId): Promise<ChangelogCategoryId[]> {
   const rows = await db.query.changelogEntryCategories.findMany({
     where: eq(changelogEntryCategories.changelogEntryId, entryId),
@@ -195,31 +197,32 @@ export async function getCategoriesForEntries(
 }
 
 /**
- * Replace the full set of categories linked to a changelog entry. Validates
- * that every id refers to an existing category, silently dropping unknowns
- * (mirrors linkPostsToChangelog's tolerant-invalid-id behavior).
+ * Replace the categories on an entry. MCP callers require every requested
+ * category to exist because a category can restrict who may read the entry.
  */
 export async function setEntryCategories(
   entryId: ChangelogId,
   categoryIds: ChangelogCategoryId[],
-  executor: Transaction | typeof db = db
+  executor: Transaction | typeof db = db,
+  requireAll = false
 ): Promise<void> {
+  const categories = categoryIds.length
+    ? await executor.query.changelogCategories.findMany({
+        where: inArray(changelogCategories.id, categoryIds),
+        columns: { id: true },
+      })
+    : []
+  if (requireAll && categories.length !== new Set(categoryIds).size)
+    throw new ValidationError(
+      'UNKNOWN_CATEGORY',
+      'One or more changelog categories no longer exist'
+    )
   await executor
     .delete(changelogEntryCategories)
     .where(eq(changelogEntryCategories.changelogEntryId, entryId))
-
-  if (categoryIds.length === 0) return
-
-  const existingCategories = await executor.query.changelogCategories.findMany({
-    where: inArray(changelogCategories.id, categoryIds),
-    columns: { id: true },
-  })
-  const validIds = new Set(existingCategories.map((c) => c.id))
-  const toLink = [...new Set(categoryIds)].filter((id) => validIds.has(id))
-
-  if (toLink.length > 0) {
+  if (categories.length > 0) {
     await executor.insert(changelogEntryCategories).values(
-      toLink.map((categoryId) => ({
+      categories.map(({ id: categoryId }) => ({
         changelogEntryId: entryId,
         categoryId,
       }))

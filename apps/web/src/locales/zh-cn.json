@@ -1656,6 +1656,8 @@
   "admin.changelog.status.scheduled": "已排期",
   "admin.changelog.status.published": "已发布",
   "admin.changelog.filters.status": "状态",
+  "admin.changelog.filters.category": "类别",
+  "admin.changelog.filters.allCategories": "所有类别",
   "admin.changelog.filters.add": "筛选",
   "admin.changelog.sort.newest": "最新",
   "admin.changelog.sort.oldest": "最早",

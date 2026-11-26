@@ -1656,6 +1656,8 @@
   "admin.changelog.status.scheduled": "Gepland",
   "admin.changelog.status.published": "Gepubliceerd",
   "admin.changelog.filters.status": "Status",
+  "admin.changelog.filters.category": "Categorie",
+  "admin.changelog.filters.allCategories": "Alle categorieën",
   "admin.changelog.filters.add": "Filteren",
   "admin.changelog.sort.newest": "Nieuwste",
   "admin.changelog.sort.oldest": "Oudste",

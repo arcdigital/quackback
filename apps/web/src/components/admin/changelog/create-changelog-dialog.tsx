@@ -18,10 +18,13 @@ import { useWorkspaceLauncherUpdates } from './use-workspace-announces'
 import type { PublishState } from '@/lib/shared/schemas/changelog'
 import type { JSONContent } from '@tiptap/react'
 import type { EditorDocument } from '@/components/ui/rich-text-editor'
-import type { PostId, ChangelogCategoryId, SegmentId } from '@quackback/ids'
+import type { ChangelogCategoryId, SegmentId } from '@quackback/ids'
 
 // Mobile-only version of the sidebar content for the sheet
-import { ChangelogMetadataSidebarContent } from './changelog-metadata-sidebar-content'
+import {
+  ChangelogMetadataSidebarContent,
+  type SelectedChangelogPost,
+} from './changelog-metadata-sidebar-content'
 
 interface CreateChangelogDialogProps {
   onChangelogCreated?: () => void
@@ -39,7 +42,7 @@ export function CreateChangelogDialog({
   const isControlled = openProp !== undefined
   const open = isControlled ? openProp : internalOpen
   const [contentJson, setContentJson] = useState<JSONContent | null>(null)
-  const [linkedPostIds, setLinkedPostIds] = useState<PostId[]>([])
+  const [selectedPosts, setSelectedPosts] = useState<SelectedChangelogPost[]>([])
   const [categoryIds, setCategoryIds] = useState<ChangelogCategoryId[]>([])
   const [notify, setNotify] = useState(true)
   const [segmentIds, setSegmentIds] = useState<SegmentId[]>([])
@@ -97,7 +100,7 @@ export function CreateChangelogDialog({
   function resetFormState() {
     form.reset()
     setContentJson(null)
-    setLinkedPostIds([])
+    setSelectedPosts([])
     setCategoryIds([])
     setNotify(true)
     setSegmentIds([])
@@ -114,7 +117,7 @@ export function CreateChangelogDialog({
         title: data.title,
         content: data.content,
         contentJson: contentJson as TiptapContent | null,
-        linkedPostIds,
+        linkedPostIds: selectedPosts.map((post) => post.id),
         categoryIds,
         publishState,
         notify,
@@ -197,8 +200,8 @@ export function CreateChangelogDialog({
               <ChangelogMetadataSidebar
                 publishState={publishState}
                 onPublishStateChange={handlePublishStateChange}
-                linkedPostIds={linkedPostIds}
-                onLinkedPostsChange={setLinkedPostIds}
+                selectedPosts={selectedPosts}
+                onLinkedPostsChange={setSelectedPosts}
                 categoryIds={categoryIds}
                 onCategoriesChange={setCategoryIds}
                 notify={notify}
@@ -238,8 +241,8 @@ export function CreateChangelogDialog({
                     <ChangelogMetadataSidebarContent
                       publishState={publishState}
                       onPublishStateChange={handlePublishStateChange}
-                      linkedPostIds={linkedPostIds}
-                      onLinkedPostsChange={setLinkedPostIds}
+                      selectedPosts={selectedPosts}
+                      onLinkedPostsChange={setSelectedPosts}
                       categoryIds={categoryIds}
                       onCategoriesChange={setCategoryIds}
                       notify={notify}

@@ -1,3 +1,4 @@
+import { isTypeId } from '@quackback/ids'
 /**
  * Zod Schemas for Changelog Operations
  *
@@ -73,7 +74,12 @@ export const updateChangelogSchema = z.object({
 /**
  * List changelogs params schema
  */
+export const changelogCategoryIdSchema = z
+  .string()
+  .refine((id) => isTypeId(id, 'changelog_category'), 'Invalid changelog category ID')
+
 export const listChangelogsSchema = z.object({
+  categoryId: changelogCategoryIdSchema.optional(),
   status: z.enum(['draft', 'scheduled', 'published', 'all']).optional(),
   cursor: z.string().optional(),
   limit: PageLimitSchema,
@@ -105,6 +111,7 @@ export const topViewedChangelogsSchema = z.object({
  * List public changelogs params schema
  */
 export const listPublicChangelogsSchema = z.object({
+  categoryId: changelogCategoryIdSchema.optional(),
   cursor: z.string().optional(),
   limit: PageLimitSchema,
 })

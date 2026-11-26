@@ -275,6 +275,7 @@ export const UNTRUSTED_TOOL_FIELDS = {
   // Reactions are free text chosen by whoever reacted, shown with their names.
   react_to_comment: ['reactions[].emoji', 'reactions[].reactors'],
 
+  list_changelog_categories: ['categories[].name'],
   create_changelog: NONE,
   update_changelog: NONE,
   delete_changelog: NONE,

@@ -11,13 +11,18 @@ import {
   updateChangelog,
   deleteChangelog,
 } from '@/lib/server/domains/changelog/changelog.service'
-import { publishedAtToPublishState, type PublishState } from '@/lib/shared/schemas/changelog'
-import type { PostId, ChangelogId } from '@quackback/ids'
+import {
+  changelogCategoryIdSchema,
+  publishedAtToPublishState,
+  type PublishState,
+} from '@/lib/shared/schemas/changelog'
+import type { ChangelogCategoryId, PostId, ChangelogId } from '@quackback/ids'
 import type { McpAuthContext } from '../types'
 import {
   registerTool,
   jsonResult,
   WRITE,
+  READ_ONLY,
   DESTRUCTIVE,
   CONTENT_FORMAT_BLOCK,
   CONTENT_FIELD_DESCRIBE,
@@ -30,7 +35,16 @@ import {
 const ANNOUNCE_ON_LAUNCHER_DESCRIBE =
   "Per-update launcher choice. True (Card): the widget may show the What's new card above the closed launcher for this entry. False (Dot): no card; the entry still counts as unread, which marks the launcher with a dot, and it is listed in the widget's Changelog tab. Only matters when the workspace shows cards for new updates; otherwise every entry just marks the launcher."
 
+const categoryIds = z
+  .array(changelogCategoryIdSchema)
+  .max(100)
+  .optional()
+  .describe(
+    'Native changelog category IDs from list_changelog_categories. An empty list removes the labels.'
+  )
+
 const createChangelogSchema = {
+  categoryIds,
   title: z.string().max(200).describe('Changelog entry title'),
   content: z
     .string()
@@ -53,6 +67,7 @@ const createChangelogSchema = {
 }
 
 const updateChangelogSchema = {
+  categoryIds,
   changelogId: z.string().describe('Changelog TypeID to update'),
   title: z.string().max(200).optional().describe('New title'),
   content: z
@@ -98,6 +113,7 @@ type CreateChangelogArgs = {
   title: string
   content: string
   publish: boolean
+  categoryIds?: ChangelogCategoryId[]
   publishedAt?: string
   announceOnLauncher?: boolean
 }
@@ -107,6 +123,7 @@ type UpdateChangelogArgs = {
   title?: string
   content?: string
   publish?: boolean
+  categoryIds?: ChangelogCategoryId[]
   publishedAt?: string
   displayDate?: string | null
   linkedPostIds?: string[]
@@ -120,6 +137,28 @@ type DeleteChangelogArgs = { changelogId: string }
 // ============================================================================
 
 export function registerChangelogTools(server: McpServer, auth: McpAuthContext) {
+  registerTool(server, auth, {
+    name: 'list_changelog_categories',
+    title: 'List changelog categories',
+    description: 'List the native category IDs, names and colors available to changelog authors.',
+    permissions: [PERMISSIONS.CHANGELOG_MANAGE],
+    schema: {},
+    annotations: READ_ONLY,
+    scope: 'read:feedback',
+    teamOnly: true,
+    handler: async () => {
+      const { listChangelogCategories } =
+        await import('@/lib/server/domains/changelog/changelog-category.service')
+      return jsonResult({
+        categories: (await listChangelogCategories()).map(({ id, name, color }) => ({
+          id,
+          name,
+          color,
+        })),
+      })
+    },
+  })
+
   registerTool<CreateChangelogArgs>(server, auth, {
     name: 'create_changelog',
     title: 'Create changelog entry',
@@ -140,6 +179,8 @@ Examples:
         : ({ type: args.publish ? 'published' : 'draft' } as const)
       const result = await createChangelog(
         {
+          categoryIds: args.categoryIds,
+          requireAllCategories: true,
           title: args.title,
           content: args.content,
           publishState,
@@ -190,6 +231,8 @@ Examples:
       const result = await updateChangelog(
         args.changelogId as ChangelogId,
         {
+          categoryIds: args.categoryIds,
+          requireAllCategories: true,
           title: args.title,
           content: args.content,
           linkedPostIds: args.linkedPostIds as PostId[] | undefined,

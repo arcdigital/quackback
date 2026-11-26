@@ -21,6 +21,7 @@ export const MCP_TOOL_NAMES = [
   'update_comment',
   'delete_comment',
   'react_to_comment',
+  'list_changelog_categories',
   'create_changelog',
   'update_changelog',
   'delete_changelog',

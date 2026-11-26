@@ -1656,6 +1656,8 @@
   "admin.changelog.status.scheduled": "Planifiée",
   "admin.changelog.status.published": "Publiée",
   "admin.changelog.filters.status": "Statut",
+  "admin.changelog.filters.category": "Catégorie",
+  "admin.changelog.filters.allCategories": "Toutes les catégories",
   "admin.changelog.filters.add": "Filtrer",
   "admin.changelog.sort.newest": "Plus récentes",
   "admin.changelog.sort.oldest": "Plus anciennes",

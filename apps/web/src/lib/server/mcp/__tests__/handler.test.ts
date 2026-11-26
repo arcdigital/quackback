@@ -859,7 +859,8 @@ describe('MCP HTTP Handler', () => {
       expect(toolNames).toContain('navigate_workspace')
       // Settings change directly through update_settings; no tool files a settings card.
       expect(toolNames).not.toContain('propose_settings_change')
-      expect(toolNames).toHaveLength(67)
+      expect(toolNames).toContain('list_changelog_categories')
+      expect(toolNames).toHaveLength(68)
     })
 
     it('should handle resources/list request', async () => {
@@ -1621,7 +1622,11 @@ describe('MCP HTTP Handler', () => {
         mcpRequest(
           jsonRpcRequest('tools/call', {
             name: 'create_changelog',
-            arguments: { title: 'v1.0', content: 'New features' },
+            arguments: {
+              title: 'v1.0',
+              content: 'New features',
+              categoryIds: ['changelog_category_01h455vb4pex5vsknk084sn02q'],
+            },
           })
         )
       )
@@ -1631,6 +1636,11 @@ describe('MCP HTTP Handler', () => {
         result: { content: Array<{ text: string }> }
       }
       const text = JSON.parse(body.result.content[0].text)
+      const { createChangelog } = await import('@/lib/server/domains/changelog/changelog.service')
+      expect(createChangelog).toHaveBeenCalledWith(
+        expect.objectContaining({ categoryIds: ['changelog_category_01h455vb4pex5vsknk084sn02q'] }),
+        expect.anything()
+      )
       expect(text.id).toBe('changelog_new')
       expect(text.status).toBe('draft')
     })
@@ -1644,7 +1654,12 @@ describe('MCP HTTP Handler', () => {
         mcpRequest(
           jsonRpcRequest('tools/call', {
             name: 'update_changelog',
-            arguments: { changelogId: 'changelog_01test', title: 'Updated Release', publish: true },
+            arguments: {
+              changelogId: 'changelog_01test',
+              title: 'Updated Release',
+              publish: true,
+              categoryIds: [],
+            },
           })
         )
       )
@@ -1654,6 +1669,12 @@ describe('MCP HTTP Handler', () => {
         result: { content: Array<{ text: string }> }
       }
       const text = JSON.parse(body.result.content[0].text)
+      const { updateChangelog } = await import('@/lib/server/domains/changelog/changelog.service')
+      expect(updateChangelog).toHaveBeenCalledWith(
+        'changelog_01test',
+        expect.objectContaining({ categoryIds: [] }),
+        expect.anything()
+      )
       expect(text.id).toBe('changelog_01test')
       expect(text.status).toBe('published')
     })

@@ -1656,6 +1656,8 @@
   "admin.changelog.status.scheduled": "已排程",
   "admin.changelog.status.published": "已發布",
   "admin.changelog.filters.status": "狀態",
+  "admin.changelog.filters.category": "類別",
+  "admin.changelog.filters.allCategories": "所有類別",
   "admin.changelog.filters.add": "篩選",
   "admin.changelog.sort.newest": "最新",
   "admin.changelog.sort.oldest": "最舊",

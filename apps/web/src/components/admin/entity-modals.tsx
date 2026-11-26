@@ -70,7 +70,9 @@ export function ChangelogModal({ entryId: urlEntryId }: { entryId: string | unde
       srTitle="Edit changelog entry"
       hasValidId={!!validatedId}
     >
-      {validatedId && <ChangelogModalContent entryId={validatedId} onClose={close} />}
+      {validatedId && (
+        <ChangelogModalContent key={validatedId} entryId={validatedId} onClose={close} />
+      )}
     </UrlModalShell>
   )
 }

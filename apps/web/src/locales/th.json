@@ -2101,6 +2101,8 @@
   "admin.changelog.status.scheduled": "ตั้งเวลาแล้ว",
   "admin.changelog.status.published": "เผยแพร่แล้ว",
   "admin.changelog.filters.status": "สถานะ",
+  "admin.changelog.filters.category": "หมวดหมู่",
+  "admin.changelog.filters.allCategories": "ทุกหมวดหมู่",
   "admin.changelog.filters.add": "ตัวกรอง",
   "admin.changelog.sort.newest": "ใหม่สุด",
   "admin.changelog.sort.oldest": "เก่าสุด",

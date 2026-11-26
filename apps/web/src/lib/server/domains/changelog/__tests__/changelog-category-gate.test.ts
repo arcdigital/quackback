@@ -7,8 +7,17 @@ vi.mock('@/lib/server/db', async (importOriginal) => ({
 }))
 
 import { createDbTestFixture, testDb } from '@/lib/server/__tests__/db-test-fixture'
-import { changelogCategories, changelogEntries, changelogEntryCategories } from '@/lib/server/db'
-import { categoryGateAllows } from '../changelog-category.service'
+import {
+  changelogCategories,
+  changelogEntries,
+  changelogEntryCategories,
+  eq,
+} from '@/lib/server/db'
+import {
+  categoryGateAllows,
+  getEntryCategoryIds,
+  setEntryCategories,
+} from '../changelog-category.service'
 import { listPublicChangelogs } from '../changelog.public'
 import { ANONYMOUS_ACTOR, type Actor } from '@/lib/server/policy/types'
 
@@ -120,6 +129,39 @@ describe.skipIf(!fixture.available)(
       return { open }
     }
 
+    it('preserves existing gates when the MCP writer supplies a missing category', async () => {
+      const { open } = await seedGatedNewest()
+      const [gate] = await testDb.select().from(changelogCategories).limit(1)
+      await setEntryCategories(open, [gate.id], testDb, true)
+      await expect(
+        setEntryCategories(open, [createId('changelog_category')], testDb, true)
+      ).rejects.toThrow('no longer exist')
+      expect(await getEntryCategoryIds(open)).toEqual([gate.id])
+    })
+
+    it('filters by native category before the page limit and still enforces every label gate', async () => {
+      const { open } = await seedGatedNewest()
+      const [label] = await testDb
+        .insert(changelogCategories)
+        .values({ name: 'Target', color: '#000000' })
+        .returning()
+      await testDb
+        .insert(changelogEntryCategories)
+        .values({ changelogEntryId: open, categoryId: label.id })
+      await testDb
+        .insert(changelogEntries)
+        .values({ title: 'Newer unrelated entry', content: 'body', publishedAt: minutes(4) })
+      const result = await listPublicChangelogs({ limit: 1, categoryId: label.id }, ANONYMOUS_ACTOR)
+      expect(result.items.map((e) => e.id)).toEqual([open])
+      expect(result.hasMore).toBe(false)
+      await testDb
+        .update(changelogCategories)
+        .set({ segmentIds: ['segment_enterprise'] })
+        .where(eq(changelogCategories.id, label.id))
+      expect(
+        (await listPublicChangelogs({ limit: 1, categoryId: label.id }, ANONYMOUS_ACTOR)).items
+      ).toEqual([])
+    })
     it('CHG-P-05 the first page already holds the open entry behind gated ones', async () => {
       const { open } = await seedGatedNewest()
 
