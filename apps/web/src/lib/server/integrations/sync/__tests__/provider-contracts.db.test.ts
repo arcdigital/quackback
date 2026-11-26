@@ -28,6 +28,9 @@ import {
   integrationPlatformCredentials,
   integrationEventMappings,
   postExternalLinks,
+  ticketExternalLinks,
+  ticketStatuses,
+  tickets,
   integrationSyncOperations as operations,
   eq,
 } from '@/lib/server/db'
@@ -188,6 +191,196 @@ describe.skipIf(!fixture.available)('provider capability flows', () => {
       ).toHaveLength(0)
     }
   )
+  it('creates one Jira issue for an explicitly selected historical post, links an existing issue, and applies only a newer mapped transition', async () => {
+    const { post, actor, integration, event } = await seed('jira')
+    const targetStatus = (await testDb.query.postStatuses.findMany()).find(
+      (status) => status.id !== post.statusId
+    )!
+    const [connected] = await testDb
+      .update(integrations)
+      .set({
+        config: {
+          cloudId: 'site',
+          siteUrl: 'https://example.atlassian.net',
+          channelId: '123:1',
+          statusSyncEnabled: true,
+          statusMappings: { Done: targetStatus.id },
+        },
+      })
+      .where(eq(integrations.id, integration.id))
+      .returning()
+    const identity: Actor = {
+      principalId: actor.id,
+      role: 'admin',
+      principalType: 'user',
+      permissions: new Set(Object.values(PERMISSIONS)),
+      segmentIds: new Set(),
+    }
+    const { actOnJiraPost, getJiraPostPanel, unlinkJiraPost } =
+      await import('@/lib/server/domains/posts/post-jira')
+    await testDb
+      .update(posts)
+      .set({ createdAt: new Date('2020-01-01') })
+      .where(eq(posts.id, post.id))
+    await expect(actOnJiraPost(post.id, identity)).resolves.toBe('queued')
+    await expect(actOnJiraPost(post.id, identity)).resolves.toBe('queued')
+    const ops = () =>
+      testDb.query.integrationSyncOperations.findMany({
+        where: eq(operations.integrationId, integration.id),
+      })
+    expect(await ops()).toHaveLength(1)
+    vi.mocked(fetch).mockImplementation(async (_input, init) =>
+      init?.method === 'POST'
+        ? Response.json({ key: 'QB-42' })
+        : Response.json({
+            key: 'QB-43',
+            fields: {
+              project: { id: '123' },
+              status: { name: 'Done' },
+              updated: new Date().toISOString(),
+            },
+          })
+    )
+    await runIntegrationSync(syncTestJob((await ops())[0].id))
+    expect((await ops())[0]).toMatchObject({ state: 'succeeded' })
+    expect(await actOnJiraPost(post.id, identity)).toBe('succeeded')
+    await actOnJiraPost(post.id, identity, 'QB-43')
+    await actOnJiraPost(post.id, identity, 'QB-43')
+    vi.mocked(fetch).mockResolvedValueOnce(
+      Response.json({
+        key: 'OTHER-1',
+        fields: {
+          project: { id: '999' },
+          status: { name: 'Done' },
+          updated: new Date().toISOString(),
+        },
+      })
+    )
+    await expect(actOnJiraPost(post.id, identity, 'OTHER-1')).rejects.toThrow(
+      'connected Jira project'
+    )
+    const links = await testDb.query.postExternalLinks.findMany({
+      where: eq(postExternalLinks.postId, post.id),
+    })
+    expect(links.map((link) => link.externalId).sort()).toEqual(['QB-42', 'QB-43'])
+    const now = Date.now()
+    async function receive(name: string, revision: number) {
+      const receipt = await queueInboundStatus(
+        connected,
+        {
+          externalId: 'QB-43',
+          externalStatus: name,
+          destinationId: '123:1',
+          eventType: 'jira:issue_updated',
+          occurredAt: new Date(revision).toISOString(),
+        },
+        randomUUID()
+      )
+      await runIntegrationSync(syncTestJob(receipt!.id))
+      const child = (await ops()).find(
+        (row) => row.kind === 'status' && row.sourceRevision === new Date(revision).toISOString()
+      )!
+      await runIntegrationSync(syncTestJob(child.id))
+      return (await ops()).find((row) => row.id === child.id)?.state
+    }
+    expect(await receive('Done', now)).toBe('succeeded')
+    expect(await receive('Open', now - 1)).toBe('superseded')
+    expect(await testDb.query.posts.findFirst({ where: eq(posts.id, post.id) })).toMatchObject({
+      statusId: targetStatus.id,
+    })
+    await testDb.update(posts).set({ statusId: post.statusId }).where(eq(posts.id, post.id))
+    expect(await receive('Done', now + 1)).toBe('succeeded')
+    expect(await testDb.query.posts.findFirst({ where: eq(posts.id, post.id) })).toMatchObject({
+      statusId: post.statusId,
+    })
+    expect(vi.mocked(fetch).mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(
+      1
+    )
+    await testDb.update(posts).set({ createdAt: new Date() }).where(eq(posts.id, post.id))
+    const duplicate = await queueHookSync({
+      event,
+      hookType: 'jira',
+      config: { integrationId: integration.id },
+      target: { channelId: '123:1' },
+    })
+    expect(duplicate?.id).toBe((await ops()).find((row) => row.kind === 'create')?.id)
+    const panel = await getJiraPostPanel(post.id, identity)
+    expect(panel.state).toBe('succeeded')
+    const ref = panel.links.find((link) => link.externalId === 'QB-43')!
+    expect(ref.syncEnabled).toBe(true)
+    await expect(
+      unlinkJiraPost(post.id, { ...identity, role: 'user', permissions: new Set() }, ref.id)
+    ).rejects.toThrow()
+    expect(await unlinkJiraPost(post.id, identity, ref.id)).toBe('unlinked')
+    expect((await getJiraPostPanel(post.id, identity)).links).toHaveLength(1)
+  })
+
+  it('holds a verified Jira status change for ticket review, including previously queued work', async () => {
+    const { integration, actor } = await seed('jira')
+    const [open, done] = await testDb
+      .insert(ticketStatuses)
+      .values([
+        { name: 'Open', slug: randomUUID() },
+        { name: 'Done', slug: randomUUID(), category: 'closed' },
+      ])
+      .returning()
+    const [ticket] = await testDb
+      .insert(tickets)
+      .values({
+        title: 'Linked ticket',
+        statusId: open.id,
+        requesterPrincipalId: actor.id,
+      })
+      .returning()
+    const [connected] = await testDb
+      .update(integrations)
+      .set({
+        config: {
+          channelId: '123:1',
+          statusSyncEnabled: true,
+          ticketStatusMappings: { Done: done.id },
+        },
+      })
+      .where(eq(integrations.id, integration.id))
+      .returning()
+    const receipt = (await queueInboundStatus(
+      connected,
+      {
+        externalId: 'QB-42',
+        externalStatus: 'Done',
+        eventType: 'jira:issue_updated',
+        destinationId: '123:1',
+        occurredAt: new Date().toISOString(),
+      },
+      randomUUID()
+    ))!
+    const op = (await testDb.query.integrationSyncOperations.findFirst({
+      where: eq(operations.id, receipt.id),
+    }))!
+    await testDb.insert(ticketExternalLinks).values({
+      ticketId: ticket.id,
+      integrationType: 'jira',
+      integrationId: integration.id,
+      externalId: 'QB-42',
+      syncScope: `${op.installation}:${op.destinationKey}`,
+    })
+    await runIntegrationSync(syncTestJob(op.id))
+    const review = (await testDb.query.integrationSyncOperations.findFirst({
+      where: eq(operations.sourceId, ticket.id),
+    }))!
+    expect(review).toMatchObject({ kind: 'status', state: 'conflict', sourceType: 'ticket' })
+    await testDb.update(operations).set({ state: 'queued' }).where(eq(operations.id, review.id))
+    await runIntegrationSync(syncTestJob(review.id))
+    expect(
+      await testDb.query.integrationSyncOperations.findFirst({
+        where: eq(operations.id, review.id),
+      })
+    ).toMatchObject({ state: 'conflict', errorCode: 'missing_baseline' })
+    expect(
+      await testDb.query.tickets.findFirst({ where: eq(tickets.id, ticket.id) })
+    ).toMatchObject({ statusId: open.id })
+  })
+
   it.each(['asana'])(
     '%s inbound review includes the received status and item identity',
     async (provider) => {

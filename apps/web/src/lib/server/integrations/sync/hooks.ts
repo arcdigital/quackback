@@ -347,7 +347,8 @@ export async function persistSyncLink(
         syncScope: `${op.installation}:${op.destinationKey}`,
         externalDisplayId: displayId,
         externalUrl: remoteUrl,
-        origin: 'event',
+        origin: op.provider === 'jira' && op.requestedBy ? 'push' : 'event',
+        createdByPrincipalId: op.provider === 'jira' ? op.requestedBy : null,
       })
       .onConflictDoNothing()
   } else if (op.sourceType === 'ticket' && op.kind === 'create') {

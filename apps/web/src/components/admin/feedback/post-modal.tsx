@@ -35,6 +35,7 @@ import {
   MergeOthersDialog,
 } from '@/components/admin/feedback/merge-section'
 import { generatePostSummaryFn } from '@/lib/server/functions/post-summary'
+import { PostJiraActions } from './post-jira-actions'
 import { AiSummaryCard } from '@/components/admin/feedback/ai-summary-card'
 import { SimilarPostsCard } from '@/components/admin/feedback/similar-posts-card'
 import { PostActivityTimeline } from '@/components/admin/feedback/detail/post-activity-timeline'
@@ -641,6 +642,11 @@ export const PostModalContent = memo(function PostModalContent({
                     summaryUpdatedAt={post.summaryUpdatedAt ?? null}
                   />
                 )}
+                {canManageIntegrations &&
+                  !post.deletedAt &&
+                  post.moderationState === 'published' && (
+                    <PostJiraActions key={postId} postId={postId} />
+                  )}
                 <SimilarPostsCard postId={postId} onNavigateToPost={onNavigateToPost} />
               </div>
             </div>

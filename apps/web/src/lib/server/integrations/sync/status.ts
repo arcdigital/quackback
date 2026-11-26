@@ -22,6 +22,7 @@ export async function queueStatusSync(data: HookJobData, tx: JobSqlExecutor) {
   )
   const target = data.target as { externalId: string; linkId?: string }
   const source = hookSource(data)
+  if (source.sourceType === 'post' && integration?.integration_type === 'jira') return null
   const config = integration?.config ?? {}
   const installation = installationIdentity({
     id: integrationId,

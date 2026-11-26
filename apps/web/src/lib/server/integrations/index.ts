@@ -114,7 +114,10 @@ function deriveCapabilities(i: IntegrationDefinition): IntegrationCapability[] {
   if (i.listExternalStatuses) {
     caps.push({
       label: 'Review outbound status changes',
-      description: `Review mapped Quackback status changes before applying them in ${name}`,
+      description:
+        i.id === 'jira'
+          ? 'Review mapped Quackback ticket status changes before applying them in Jira'
+          : `Review mapped Quackback status changes before applying them in ${name}`,
     })
   }
 

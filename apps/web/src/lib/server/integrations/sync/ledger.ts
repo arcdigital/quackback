@@ -84,6 +84,7 @@ export async function queueSyncOperation(
   // become new operations, queue jobs, or recovery items.
   if (
     (intent.kind === 'create' &&
+      !(intent.payload.executor === 'jira-post-create' && intent.requestedBy) &&
       sourceCreatedAt &&
       new Date(sourceCreatedAt).getTime() <= startedAt) ||
     (intent.sourceRevision && Date.parse(intent.sourceRevision) <= startedAt)
