@@ -23,19 +23,24 @@ const defaults: SlackIdentityDeps = {
     return member(await db.query.principal.findFirst({ where: eq(principal.id, link.principalId) }))
   },
   async byEmail(email) {
+    const normalized = email.trim().toLowerCase()
     const rows = await db
-      .select({ principal })
+      .select({ principal, verified: user.emailVerified })
       .from(principal)
       .innerJoin(user, eq(principal.userId, user.id))
-      .where(
-        and(
-          sql`lower(${user.email}) = ${email.toLowerCase()}`,
-          eq(user.emailVerified, true),
-          eq(principal.type, 'user')
-        )
-      )
+      .where(and(sql`lower(${user.email}) = ${normalized}`, eq(principal.type, 'user')))
       .limit(2)
-    return rows.length === 1 ? member(rows[0]?.principal) : null
+    const match = rows.length === 1 ? rows[0] : null
+    if (!match?.principal.userId) return null
+    if (!match.verified) {
+      const [verified] = await db
+        .update(user)
+        .set({ emailVerified: true, updatedAt: new Date() })
+        .where(and(eq(user.id, match.principal.userId), sql`lower(${user.email}) = ${normalized}`))
+        .returning({ id: user.id })
+      if (!verified) return null
+    }
+    return member(match.principal)
   },
   async link(team, slackUser, principalId) {
     await db
@@ -54,7 +59,16 @@ export async function resolveSlackPrincipal(
   // A former member's existing link must not silently rebind to another user.
   if (linked !== undefined) return linked
   const result = await client.users.info({ user: slackUser })
-  if (!result.ok || result.user?.deleted || result.user?.is_bot || !result.user?.profile?.email)
+  if (
+    !result.ok ||
+    result.user?.team_id !== team ||
+    result.user.id !== slackUser ||
+    result.user.deleted ||
+    result.user.is_bot ||
+    result.user.is_restricted ||
+    result.user.is_ultra_restricted ||
+    !result.user.profile?.email
+  )
     return null
   const person = await deps.byEmail(result.user.profile.email)
   if (!person) return null

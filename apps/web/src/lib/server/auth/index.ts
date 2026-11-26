@@ -540,9 +540,7 @@ async function createAuth() {
       },
       resetPasswordTokenExpiresIn: 60 * 60 * 24, // 24 hours
       // Completing a reset proves inbox ownership (the user received and
-      // used the emailed token), so mark the email verified. Password
-      // signup never verifies otherwise, and an unverified local user is
-      // blocked from linking OAuth/OIDC providers into their account.
+      // used the emailed token), so mark the email verified.
       async onPasswordReset({ user }) {
         if (!user.emailVerified) {
           await db
@@ -559,6 +557,8 @@ async function createAuth() {
       accountLinking: {
         enabled: true,
         trustedProviders,
+        // Trusted employee SSO may claim an existing imported identity on email match.
+        requireLocalEmailVerified: false,
         // Let someone already signed in attach a provider whose address differs
         // from their account's. Without it a provider that releases no email —
         // and therefore signs people in under a placeholder address — can never
