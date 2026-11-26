@@ -379,6 +379,30 @@ describe('configuration that cannot send', () => {
 })
 
 describe('sendViaSes attachments', () => {
+  it('sets the inline disposition and content ID for an embedded logo', async () => {
+    const { client, commands } = acceptingClient('ses-logo')
+    await sendViaSes(
+      {
+        from: 'hi@platform.test',
+        to: 'a@b.test',
+        subject: 'Logo',
+        attachments: [
+          {
+            filename: 'logo.png',
+            contentType: 'image/png',
+            contentId: 'workspace-logo@quackback',
+            content: new Uint8Array([1]),
+          },
+        ],
+      },
+      DEPS(client)
+    )
+    expect(sentSimple(commands)?.Attachments?.[0]).toMatchObject({
+      ContentId: 'workspace-logo@quackback',
+      ContentDisposition: 'INLINE',
+    })
+  })
+
   it('carries real files on the Simple content Attachments list', async () => {
     const { client, commands } = acceptingClient('ses-assigned-1')
     const content = new TextEncoder().encode('%PDF-1.4 fake')

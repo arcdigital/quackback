@@ -923,6 +923,13 @@ export const MODULE_STATE_LEDGER: readonly LedgerEntry[] = [
       'secret: the key id names a principal, the secret is never part of it.',
   },
   {
+    file: 'packages/email/src/inline-logo.ts',
+    name: 'loadLogo',
+    category: 'process-lifetime',
+    reason:
+      'The boot-time callback reads the current workspace settings and its scoped S3 object on each send. No image bytes or workspace identity are stored here.',
+  },
+  {
     file: 'packages/email/src/powered-by.ts',
     name: 'resolver',
     category: 'process-lifetime',

@@ -14,7 +14,7 @@ export const MAX_WEBHOOK_BODY_BYTES = 1024 * 1024
  * not conclusive, so both return false and the caller's streaming or
  * post-parse backstop stays authoritative.
  */
-export function contentLengthExceeds(request: Request, maxBytes: number): boolean {
+export function contentLengthExceeds(request: Pick<Request, 'headers'>, maxBytes: number): boolean {
   const declaredLength = Number(request.headers.get('content-length'))
   return Number.isFinite(declaredLength) && declaredLength > maxBytes
 }
@@ -22,7 +22,7 @@ export function contentLengthExceeds(request: Request, maxBytes: number): boolea
 // Reads up to maxBytes from the request body stream, cancelling early if exceeded.
 // Returns null when the body exceeds the limit, avoiding full buffering of oversized payloads.
 export async function readBodyWithLimit(
-  request: Request,
+  request: Pick<Request, 'body' | 'headers'>,
   maxBytes: number
 ): Promise<Uint8Array<ArrayBuffer> | null> {
   // A declared Content-Length over the limit never needs reading. The stream

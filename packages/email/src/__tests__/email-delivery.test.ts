@@ -1,5 +1,10 @@
 import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest'
-import { sendChangelogPublishedEmail, sendInvitationEmail, sendRawEmail } from '../index'
+import {
+  sendChangelogPublishedEmail,
+  sendInvitationEmail,
+  sendRawEmail,
+  setEmailLogoResolver,
+} from '../index'
 import { sealedTo, sendingAs } from './brands'
 import {
   clearMailbox,
@@ -31,13 +36,19 @@ describe.skipIf(!mailpitAvailable)('email delivery (real SMTP via mailpit)', () 
   afterAll(() => restoreEnv?.())
   beforeEach(() => clearMailbox())
 
-  it('delivers a branded template as a real MIME message', async () => {
+  it('delivers a branded template with its workspace logo as a related MIME part', async () => {
+    const content = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jV4kAAAAASUVORK5CYII=',
+      'base64'
+    )
+    setEmailLogoResolver(async () => ({ filename: 'logo.png', contentType: 'image/png', content }))
     const result = await sendInvitationEmail({
       to: sealedTo('invitee@example.test'),
       invitedByName: 'Ada Lovelace',
       workspaceName: 'Acme Corp',
       inviteLink: 'https://acme.test/invite/abc123',
-    })
+      logoUrl: 'https://internal.example/api/storage/logo.png',
+    }).finally(() => setEmailLogoResolver(undefined))
     expect(result.sent).toBe(true)
 
     const [summary] = await waitForMessages(1)
@@ -47,6 +58,14 @@ describe.skipIf(!mailpitAvailable)('email delivery (real SMTP via mailpit)', () 
     // The React template actually rendered, rather than a template object
     // being stringified into the body.
     const message = await getMessage(summary.ID)
+    expect(message.HTML).toContain('cid:workspace-logo@quackback')
+    expect(message.Inline).toEqual([
+      expect.objectContaining({
+        ContentID: 'workspace-logo@quackback',
+        ContentType: 'image/png',
+        Size: content.length,
+      }),
+    ])
     expect(message.HTML).toContain('https://acme.test/invite/abc123')
     expect(message.HTML).toContain('Ada Lovelace')
     expect(message.HTML).not.toContain('[object Object]')

@@ -3,8 +3,11 @@ import {
   getEmailProvider,
   sendChangelogPublishedEmail,
   sendRawEmail,
+  setEmailBrandingResolver,
+  setEmailLogoResolver,
   sendStatusChangeEmail,
 } from '../index'
+import { previewEmail } from '../preview'
 import { ResendEmailError } from '../resend'
 import { withEmailIdempotencyKey } from '../idempotency'
 import { sendingAs } from './brands'
@@ -51,6 +54,8 @@ beforeEach(() => {
   resendSend.mockResolvedValue({ data: { id: 'resend-email-id' }, error: null, headers: null })
 })
 afterEach(() => {
+  setEmailLogoResolver(undefined)
+  setEmailBrandingResolver(async () => ({ wordmarkUrl: null }))
   for (const key of ENV_KEYS) {
     if (saved[key] !== undefined) process.env[key] = saved[key]
     else delete process.env[key]
@@ -58,6 +63,74 @@ afterEach(() => {
 })
 
 describe('resend sending', () => {
+  it('sends the workspace logo as a matching inline MIME part and falls back on storage failure', async () => {
+    process.env.RESEND_API_KEY = 'test'
+    process.env.EMAIL_FROM = 'Workspace <help@example.test>'
+    const logoUrl = 'https://workspace.test/api/storage/logos/workspace.png'
+    const report = () =>
+      sendChangelogPublishedEmail({
+        to: 'reader@example.com',
+        workspaceName: 'Workspace',
+        changelogTitle: 'Release',
+        changelogUrl: 'https://workspace.test/changelog',
+        contentPreview: 'Hello',
+        unsubscribeUrl: 'https://workspace.test/unsubscribe',
+        logoUrl,
+      })
+    setEmailLogoResolver(async () => ({
+      filename: 'logo.png',
+      contentType: 'image/png',
+      content: Buffer.from('image'),
+    }))
+    await report()
+    expect(resendSend.mock.calls[0][0]).toMatchObject({
+      html: expect.stringContaining('cid:workspace-logo@quackback'),
+      attachments: [{ contentId: 'workspace-logo@quackback', content: Buffer.from('image') }],
+    })
+    setEmailLogoResolver(async () => {
+      throw new Error('S3 unavailable')
+    })
+    await report()
+    expect(resendSend.mock.calls[1][0].html).toContain(logoUrl)
+    expect(resendSend.mock.calls[1][0].attachments).toBeUndefined()
+  })
+
+  it('embeds the visible brand mark on delivery and uses its original URL for a browser preview', async () => {
+    process.env.RESEND_API_KEY = 'test'
+    process.env.EMAIL_FROM = 'Workspace <help@example.test>'
+    const wordmark = 'https://workspace.test/api/storage/logos/wordmark.png'
+    const square = 'https://workspace.test/api/storage/logos/square.png'
+    const load = vi.fn(async (_url: string) => ({
+      filename: 'logo.png',
+      contentType: 'image/png',
+      content: new Uint8Array([1]),
+    }))
+    setEmailLogoResolver(load)
+    setEmailBrandingResolver(async () => ({ wordmarkUrl: wordmark, logoUrl: square }))
+    const send = () =>
+      sendChangelogPublishedEmail({
+        to: 'reader@example.com',
+        workspaceName: 'Workspace',
+        changelogTitle: 'Release',
+        changelogUrl: 'https://workspace.test/changelog',
+        contentPreview: 'Hello',
+        unsubscribeUrl: 'https://workspace.test/unsubscribe',
+      })
+    expect((await previewEmail(send)).html).toContain(wordmark)
+    expect(load).not.toHaveBeenCalled()
+    await send()
+    expect(load).toHaveBeenLastCalledWith(wordmark)
+    expect(resendSend.mock.calls[0][0].html).toContain('cid:workspace-logo@quackback')
+    setEmailBrandingResolver(async () => ({
+      wordmarkUrl: wordmark,
+      logoUrl: square,
+      paleLogoUrls: [wordmark],
+    }))
+    await send()
+    expect(load).toHaveBeenLastCalledWith(square)
+    expect(resendSend.mock.calls[1][0].html).toContain('cid:workspace-logo@quackback')
+  })
+
   it('is the active provider when only a Resend key is set', () => {
     process.env.RESEND_API_KEY = 're_alias'
     expect(getEmailProvider()).toBe('resend')

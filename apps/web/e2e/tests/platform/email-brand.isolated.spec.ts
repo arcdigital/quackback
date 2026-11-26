@@ -259,9 +259,10 @@ test(
       return sent
     })
 
-    const logo = imageSources(mail.HTML)
-    expect(logo).toHaveLength(1)
-    expect(logo[0]).toContain(`/${wordmarkKey}`)
+    expect(imageSources(mail.HTML)).toEqual(['cid:workspace-logo@quackback'])
+    expect(mail.Inline).toEqual([
+      expect.objectContaining({ ContentID: 'workspace-logo@quackback', ContentType: 'image/png' }),
+    ])
     expect(nameHeader(mail.HTML)).toBeUndefined()
   }
 )

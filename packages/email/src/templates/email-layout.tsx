@@ -21,7 +21,7 @@ type HeaderMark =
  * too pale to read on the white card) the workspace name as text, else the
  * default logo.
  */
-function headerMarkOf(logoUrl: string | undefined, brand: EmailBranding): HeaderMark {
+export function headerMarkOf(logoUrl: string | undefined, brand: EmailBranding): HeaderMark {
   const { wordmarkUrl, palette, workspaceName } = brand
   const pale = brand.paleLogoUrls ?? []
   const shows = (url: string) => !isSvgUrl(url) && !pale.includes(url)
@@ -63,6 +63,7 @@ export const LAYOUT_MESSAGES = M
 interface EmailLayoutProps {
   preview: string
   logoUrl?: string
+  inlineHeaderMark?: HeaderMark
   logoAlt?: string
   children: React.ReactNode
   footer?: React.ReactNode
@@ -88,6 +89,7 @@ interface EmailLayoutProps {
 export function EmailLayout({
   preview,
   logoUrl,
+  inlineHeaderMark,
   logoAlt: logoAltProp,
   children,
   footer,
@@ -102,7 +104,7 @@ export function EmailLayout({
   const showPoweredBy = showPoweredByOverride ?? fromContext
   const brand = useEmailBranding()
   const logoAlt = logoAltProp ?? brand.workspaceName ?? 'Quackback'
-  const mark = headerMarkOf(logoUrl, brand)
+  const mark = inlineHeaderMark ?? headerMarkOf(logoUrl, brand)
   return (
     <Html lang={lang ?? 'en'} dir={dir ?? 'ltr'}>
       <EmailHead />

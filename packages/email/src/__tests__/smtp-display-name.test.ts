@@ -10,7 +10,7 @@ vi.mock('nodemailer', () => ({
   default: { createTransport: () => ({ sendMail: sendMailMock }) },
 }))
 
-import { sendPasswordResetEmail } from '../index'
+import { sendPasswordResetEmail, setEmailLogoResolver } from '../index'
 import { sealedTo } from './brands'
 
 const saved: Record<string, string | undefined> = {}
@@ -25,6 +25,7 @@ beforeEach(() => {
   sendMailMock.mockClear()
 })
 afterEach(() => {
+  setEmailLogoResolver(undefined)
   for (const k of KEYS) {
     if (saved[k] !== undefined) process.env[k] = saved[k]
     else delete process.env[k]
@@ -32,6 +33,23 @@ afterEach(() => {
 })
 
 const sentFrom = () => (sendMailMock.mock.calls[0][0] as { from: unknown }).from
+
+it('sends the workspace logo with a matching inline content ID over SMTP', async () => {
+  setEmailLogoResolver(async () => ({
+    filename: 'logo.png',
+    contentType: 'image/png',
+    content: new Uint8Array([1]),
+  }))
+  await sendPasswordResetEmail({
+    to: sealedTo('sam@acme.test'),
+    resetLink: 'https://acme.test/reset',
+    logoUrl: 'https://acme.test/api/storage/logo.png',
+  })
+  expect(sendMailMock.mock.calls[0][0]).toMatchObject({
+    html: expect.stringContaining('cid:workspace-logo@quackback'),
+    attachments: [{ cid: 'workspace-logo@quackback', contentDisposition: 'inline' }],
+  })
+})
 
 describe('the From over SMTP', () => {
   it('hands a non-Latin workspace name over unencoded', async () => {

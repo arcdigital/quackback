@@ -166,6 +166,8 @@ import {
   type StatusSubscribeConfirmScope,
 } from './templates/status-subscribe-confirm'
 export type { StatusSubscribeConfirmScope }
+export { setEmailLogoResolver } from './inline-logo'
+import { embedWorkspaceLogo } from './inline-logo'
 export { setEmailPoweredByResolver } from './powered-by'
 export { setEmailBrandingResolver, type EmailBranding, type EmailPalette } from './branding'
 export { setSesTenantHooks } from './tenant-hooks'
@@ -753,6 +755,10 @@ async function dispatch(
         filename: attachment.filename,
         contentType: attachment.contentType,
         content: Buffer.from(attachment.content),
+        ...(attachment.contentId && {
+          cid: attachment.contentId,
+          contentDisposition: 'inline' as const,
+        }),
       })),
     })
     log.info({ provider: 'smtp', message_id: result.messageId }, 'email sent')
@@ -872,14 +878,20 @@ async function sendEmail(
     resolveEmailPoweredBy(),
     resolveEmailBranding(),
   ])
+  const { react, attachments } = await embedWorkspaceLogo(
+    options.react,
+    branding,
+    options.attachments
+  )
   return dispatch({
     ...options,
+    attachments,
     purpose: options.purpose ?? purposeOfTemplate(options.emailType),
     react: createElement(EmailBrandingProvider, {
       value: branding,
       children: createElement(EmailPoweredByProvider, {
         value: showPoweredBy,
-        children: options.react,
+        children: react,
       }),
     }),
   })
