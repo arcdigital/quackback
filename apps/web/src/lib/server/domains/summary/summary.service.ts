@@ -125,7 +125,7 @@ const PostSummarySchema = z.object({
  * Generate and save an AI summary for a post.
  * Fetches the post title, content, and comments, then calls the LLM.
  */
-export async function generateAndSavePostSummary(postId: PostId): Promise<void> {
+export async function generateAndSavePostSummary(postId: PostId): Promise<boolean> {
   // Plan gate before the budget: whether summaries are included at all is a
   // cheaper question than how much of the month's allowance is left, and a
   // workspace without them should never pay the usage read. No-op on any
@@ -136,7 +136,7 @@ export async function generateAndSavePostSummary(postId: PostId): Promise<void> 
   await enforceAiTokenBudget()
 
   const model = getChatModel('summary')
-  if (!isAiClientConfigured(config.openaiApiKey, config.openaiBaseUrl) || !model) return
+  if (!isAiClientConfigured(config.openaiApiKey, config.openaiBaseUrl) || !model) return false
 
   // Fetch post (include existing summary for continuity on updates)
   const post = await db.query.posts.findFirst({
@@ -145,10 +145,10 @@ export async function generateAndSavePostSummary(postId: PostId): Promise<void> 
   })
   if (!post) {
     log.warn({ post_id: postId }, 'post not found for summary')
-    return
+    return false
   }
   // A test customer's idea spends no AI tokens.
-  if (await isTestCustomer(post.principalId)) return
+  if (await isTestCustomer(post.principalId)) return false
 
   // Fetch comments (lightweight: just content and author name)
   const commentRows = await db
@@ -215,7 +215,7 @@ export async function generateAndSavePostSummary(postId: PostId): Promise<void> 
   } catch (err) {
     if (!isStructuredOutputError(err)) throw err
     log.error({ post_id: postId, err }, 'failed to parse summary json')
-    return
+    return false
   }
 
   await db
@@ -229,6 +229,7 @@ export async function generateAndSavePostSummary(postId: PostId): Promise<void> 
     .where(eq(posts.id, postId))
 
   log.info({ post_id: postId, comment_count: commentRows.length }, 'post summary generated')
+  return true
 }
 
 const SWEEP_BATCH_SIZE = 50

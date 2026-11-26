@@ -100,7 +100,7 @@ describe('generateAndSavePostSummary — no cloud config', () => {
     ['an explicitly disabled block', { enabled: false, plan: 'free' }],
   ])('summarises the post with %s', async (_label, cloud) => {
     withCloud(cloud)
-    await expect(generateAndSavePostSummary(POST_ID)).resolves.toBeUndefined()
+    await expect(generateAndSavePostSummary(POST_ID)).resolves.toBe(true)
     expect(hoisted.mockChat).toHaveBeenCalledOnce()
     expect(hoisted.mockUpdate).toHaveBeenCalledOnce()
   })
@@ -130,7 +130,7 @@ describe('generateAndSavePostSummary — plan gate', () => {
 
   it('summarises the post on a plan that includes it', async () => {
     withCloud(storedCloud('pro'))
-    await expect(generateAndSavePostSummary(POST_ID)).resolves.toBeUndefined()
+    await expect(generateAndSavePostSummary(POST_ID)).resolves.toBe(true)
     expect(hoisted.mockChat).toHaveBeenCalledOnce()
     expect(hoisted.mockUpdate).toHaveBeenCalledOnce()
     expect(hoisted.mockEnforceAiTokenBudget).toHaveBeenCalledOnce()
@@ -138,7 +138,7 @@ describe('generateAndSavePostSummary — plan gate', () => {
 
   it('honours an explicit override in either direction', async () => {
     withCloud(storedCloud('free', { aiInsights: true }))
-    await expect(generateAndSavePostSummary(POST_ID)).resolves.toBeUndefined()
+    await expect(generateAndSavePostSummary(POST_ID)).resolves.toBe(true)
     expect(hoisted.mockChat).toHaveBeenCalledOnce()
 
     withCloud(storedCloud('enterprise', { aiInsights: false }))

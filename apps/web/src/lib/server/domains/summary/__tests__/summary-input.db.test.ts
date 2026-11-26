@@ -11,6 +11,9 @@ import { eq } from 'drizzle-orm'
 import { createId, type BoardId, type PostId, type PrincipalId, type UserId } from '@quackback/ids'
 import { createDbTestFixture, testDb } from '@/lib/server/__tests__/db-test-fixture'
 import { boards, postComments, posts, principal, user } from '@/lib/server/db'
+import { PERMISSIONS } from '@/lib/shared/permissions'
+import type { Actor } from '@/lib/server/policy/types'
+import { generatePostSummaryFn } from '@/lib/server/functions/post-summary'
 
 vi.mock('@/lib/server/db', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/server/db')>()),
@@ -18,6 +21,12 @@ vi.mock('@/lib/server/db', async (importOriginal) => ({
 }))
 
 const prompts = vi.hoisted(() => [] as string[])
+const auth = vi.hoisted(() => ({ requireAuth: vi.fn(), policyActorFromAuth: vi.fn() }))
+vi.mock('@/lib/server/functions/auth-helpers', () => auth)
+vi.mock('@tanstack/react-start', async (original) => {
+  const { withServerFnsInProcess } = await import('@/test/server-fns-in-process')
+  return withServerFnsInProcess(await original())
+})
 
 vi.mock('@/lib/server/domains/settings/cloud/entitlements', () => ({
   requireEntitlement: async () => undefined,
@@ -81,6 +90,22 @@ describe.skipIf(!fixture.available)('summary input (real DB)', () => {
       .insert(postComments)
       .values({ postId, principalId: author, content, isTeamMember: true, ...extra })
   }
+
+  it('checks edit permission and post visibility before a manual generation', async () => {
+    const actor: Actor = {
+      principalId: author,
+      role: 'admin',
+      principalType: 'user',
+      segmentIds: new Set(),
+    }
+    auth.policyActorFromAuth.mockResolvedValue(actor)
+    await generatePostSummaryFn({ data: { id: postId } })
+    expect(auth.requireAuth).toHaveBeenCalledWith({ permission: PERMISSIONS.POST_EDIT })
+    expect(prompts).toHaveLength(1)
+    await testDb.update(posts).set({ deletedAt: new Date() }).where(eq(posts.id, postId))
+    await expect(generatePostSummaryFn({ data: { id: postId } })).rejects.toThrow('Post not found')
+    expect(prompts).toHaveLength(1)
+  })
 
   it('leaves private notes and held comments out of the prompt', async () => {
     await comment(`public-${tag}`)
