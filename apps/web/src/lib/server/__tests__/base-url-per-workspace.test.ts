@@ -87,7 +87,7 @@ describe('config.baseUrl', () => {
     const { runWithWorkspaceScope } = await import('@/lib/server/workspaces/workspace-context')
 
     runWithWorkspaceScope(scopeFor('inst_t1', 'a.example.com'), () => {
-      expect(config.jiraWebhookBaseUrl).toBe('https://a.example.com')
+      expect(config.webhookBaseUrl).toBe('https://a.example.com')
     })
   })
 
