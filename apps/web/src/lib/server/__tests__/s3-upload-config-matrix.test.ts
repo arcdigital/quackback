@@ -12,6 +12,8 @@ import { createHmac } from 'node:crypto'
 // ── Shared mock config (mutated per test) ────────────────────────────────────
 
 const mockConfig = {
+  secretKey: 'test-application-key',
+  s3SigningSecret: undefined as string | undefined,
   s3Bucket: 'my-bucket',
   s3Region: 'us-east-1',
   s3AccessKeyId: 'access-key',
@@ -61,7 +63,12 @@ vi.mock('@aws-sdk/s3-request-presigner', () => ({
   getSignedUrl: mockGetSignedUrl,
 }))
 
-const { generatePresignedUploadUrl } = await import('@/lib/server/storage/s3')
+const {
+  generatePresignedUploadUrl,
+  getStorageSigningSecret,
+  isS3Configured,
+  generatePresignedGetUrl,
+} = await import('@/lib/server/storage/s3')
 
 const KEY = 'post-images/abc123/photo.png'
 const CT = 'image/png'
@@ -84,6 +91,9 @@ function verifySig(uploadUrl: string, key: string, ct: string, secret: string): 
 
 beforeEach(() => {
   vi.clearAllMocks()
+  mockConfig.s3AccessKeyId = 'access-key'
+  mockConfig.s3SecretAccessKey = 'secret-key'
+  mockConfig.s3SigningSecret = undefined
   // Reset to baseline (local MinIO / no proxy)
   mockConfig.s3Endpoint = undefined
   mockConfig.s3PublicUrl = undefined
@@ -93,6 +103,24 @@ beforeEach(() => {
 })
 
 describe('browser uploads stay on /api/storage', () => {
+  it('uses the SDK credential chain and a stable app token key with Pod Identity', async () => {
+    mockConfig.s3AccessKeyId = mockConfig.s3SecretAccessKey = ''
+    expect(isS3Configured()).toBe(true)
+    const secret = getStorageSigningSecret()
+    expect(secret).toHaveLength(64)
+    expect(verifySig((await generatePresignedUploadUrl(KEY, CT)).uploadUrl, KEY, CT, secret)).toBe(
+      true
+    )
+    await generatePresignedGetUrl(KEY)
+    const { S3Client } = await import('@aws-sdk/client-s3')
+    expect(S3Client).toHaveBeenCalledWith(expect.objectContaining({ credentials: undefined }))
+    mockConfig.s3SigningSecret = 'previous-static-secret'
+    expect(getStorageSigningSecret()).toBe('previous-static-secret')
+    mockConfig.s3AccessKeyId = 'incomplete'
+    expect(isS3Configured()).toBe(false)
+    expect(() => getStorageSigningSecret()).toThrow()
+  })
+
   it('returns a same-origin PUT target, not a presigned object-store URL', async () => {
     const { uploadUrl, key } = await generatePresignedUploadUrl(KEY, CT)
     expect(uploadUrl.startsWith(`/api/storage/${KEY}?`)).toBe(true)

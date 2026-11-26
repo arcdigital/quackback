@@ -282,6 +282,7 @@ const configSchema = z
     s3Region: z.string().optional(),
     s3AccessKeyId: z.string().optional(),
     s3SecretAccessKey: z.string().optional(),
+    s3SigningSecret: z.string().optional(),
     s3ForcePathStyle: envBoolean,
     s3PublicUrl: z.string().optional(),
     s3Proxy: envBoolean,
@@ -479,6 +480,7 @@ function buildConfigFromEnv(): unknown {
     s3Region: env('S3_REGION'),
     s3AccessKeyId: env('S3_ACCESS_KEY_ID'),
     s3SecretAccessKey: env('S3_SECRET_ACCESS_KEY'),
+    s3SigningSecret: env('S3_SIGNING_SECRET'),
     s3ForcePathStyle: env('S3_FORCE_PATH_STYLE'),
     s3PublicUrl: env('S3_PUBLIC_URL'),
     s3Proxy: env('S3_PROXY'),
@@ -736,6 +738,9 @@ export const config = {
   },
   get s3SecretAccessKey() {
     return loadConfig().s3SecretAccessKey
+  },
+  get s3SigningSecret() {
+    return loadConfig().s3SigningSecret
   },
   get s3ForcePathStyle() {
     return loadConfig().s3ForcePathStyle

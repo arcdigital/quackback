@@ -127,8 +127,7 @@ interface S3Config {
   endpoint?: string
   bucket: string
   region: string
-  accessKeyId: string
-  secretAccessKey: string
+  credentials?: StorageCredentials
   forcePathStyle: boolean
   publicUrl?: string
 }
@@ -183,9 +182,7 @@ function getStoragePlacementOrNull(): StoragePlacement | null {
 function getStoragePlacement(): StoragePlacement {
   const placement = getStoragePlacementOrNull()
   if (!placement) {
-    throw new Error(
-      'S3 storage is not configured. Set S3_BUCKET, S3_REGION, S3_ACCESS_KEY_ID, and S3_SECRET_ACCESS_KEY.'
-    )
+    throw new Error('S3 storage is not configured. Set S3_BUCKET and S3_REGION.')
   }
   return placement
 }
@@ -226,13 +223,12 @@ export class StorageUnavailableError extends Error {
  * would hand one workspace a client pointed at another workspace's bucket, holding
  * credentials that might well open it.
  */
-function resolveStorageCredentials(): StorageCredentials {
+function resolveStorageCredentials(): StorageCredentials | undefined {
   const resolved = getWorkspaceStorageCredential()
   if (!resolved) {
+    if (!config.s3AccessKeyId && !config.s3SecretAccessKey && !isPooledTenancy()) return undefined
     if (!config.s3AccessKeyId || !config.s3SecretAccessKey) {
-      throw new Error(
-        'S3 storage is not configured. Set S3_BUCKET, S3_REGION, S3_ACCESS_KEY_ID, and S3_SECRET_ACCESS_KEY.'
-      )
+      throw new Error('Set both S3_ACCESS_KEY_ID and S3_SECRET_ACCESS_KEY for static credentials.')
     }
     return { accessKeyId: config.s3AccessKeyId, secretAccessKey: config.s3SecretAccessKey }
   }
@@ -254,7 +250,12 @@ function resolveStorageCredentials(): StorageCredentials {
  */
 export function isS3Configured(): boolean {
   if (getCurrentWorkspace()) return true
-  return !!(config.s3Bucket && config.s3Region && config.s3AccessKeyId && config.s3SecretAccessKey)
+  return !!(
+    config.s3Bucket &&
+    config.s3Region &&
+    ((config.s3AccessKeyId && config.s3SecretAccessKey) ||
+      (!config.s3AccessKeyId && !config.s3SecretAccessKey && !isPooledTenancy()))
+  )
 }
 
 /**
@@ -289,8 +290,7 @@ function getS3Config(): S3Config {
     endpoint: placement.endpoint,
     bucket: placement.bucket,
     region: placement.region,
-    accessKeyId: credentials.accessKeyId,
-    secretAccessKey: credentials.secretAccessKey,
+    credentials,
     forcePathStyle: placement.forcePathStyle,
     publicUrl: placement.publicUrl,
   }
@@ -305,17 +305,21 @@ function getS3Config(): S3Config {
  * unauthenticated GET — held a complete capability to address any object in the
  * bucket for the sake of an HMAC. Both of its uses take exactly this.
  *
- * Still the storage secret rather than a purpose-derived one: the tokens it
- * verifies are embedded in absolute URLs already written into `contentJson`, so
- * changing the signing key is a fleet of dead asset links rather than a
- * rotation. The narrowing here is of who can *see* the value, not of what it is.
+ * Static credentials retain their historical token key. On a single-workspace
+ * install a dedicated key can preserve those URLs through a move to Pod
+ * Identity. New role-based installs derive a stable key from SECRET_KEY.
  *
  * Throws {@link StorageUnavailableError} for a workspace whose credentials did not
  * resolve, exactly as `getS3Config()` did. Both callers gate on
  * {@link isS3Usable} first.
  */
 export function getStorageSigningSecret(): string {
-  return resolveStorageCredentials().secretAccessKey
+  const credentials = resolveStorageCredentials()
+  if (!getCurrentWorkspace() && config.s3SigningSecret) return config.s3SigningSecret
+  return (
+    credentials?.secretAccessKey ??
+    createHmac('sha256', config.secretKey).update('quackback:storage-tokens:v1').digest('hex')
+  )
 }
 
 // ============================================================================
@@ -357,7 +361,7 @@ interface S3Module {
     region: string
     endpoint?: string
     forcePathStyle: boolean
-    credentials: { accessKeyId: string; secretAccessKey: string }
+    credentials?: StorageCredentials
   }) => S3ClientInstance
   PutObjectCommand: new (input: BucketKeyInput) => S3Command
   GetObjectCommand: new (input: BucketKeyInput) => S3Command
@@ -433,10 +437,12 @@ const MAX_S3_CLIENTS = 256
  * string is a Map key that a future debug log would be all too willing to print.
  */
 function connectionKey(cfg: S3Config): string {
-  const credential = createHash('sha256')
-    .update(`${cfg.accessKeyId}\u0000${cfg.secretAccessKey}`)
-    .digest('hex')
-    .slice(0, 16)
+  const credential = cfg.credentials
+    ? createHash('sha256')
+        .update(`${cfg.credentials.accessKeyId}\u0000${cfg.credentials.secretAccessKey}`)
+        .digest('hex')
+        .slice(0, 16)
+    : 'aws-default-chain'
   return `${cfg.region}|${cfg.endpoint ?? ''}|${cfg.forcePathStyle}|${credential}`
 }
 
@@ -478,10 +484,7 @@ async function getS3Client(s3Config: S3Config): Promise<S3ClientInstance> {
     region: s3Config.region,
     endpoint: s3Config.endpoint,
     forcePathStyle: s3Config.forcePathStyle,
-    credentials: {
-      accessKeyId: s3Config.accessKeyId,
-      secretAccessKey: s3Config.secretAccessKey,
-    },
+    credentials: s3Config.credentials,
   })
   s3Clients.set(key, client)
   while (s3Clients.size > MAX_S3_CLIENTS) {
@@ -1122,7 +1125,7 @@ function buildPublicUrl(_placement: StoragePlacement, key: string): string {
   // cannot: minting a read capability requires the signing secret, so a workspace
   // whose credentials are unresolvable has no URL to offer rather than a broken
   // one. `getPublicUrlOrNull` turns that into null; `getPublicUrl` still throws.
-  return `${base}?${readCapability(resolveStorageCredentials().secretAccessKey, key)}`
+  return `${base}?${readCapability(getStorageSigningSecret(), key)}`
 }
 
 // ============================================================================
