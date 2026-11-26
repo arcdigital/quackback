@@ -610,7 +610,7 @@ export const config = {
     return baseUrlOverride() ?? configuredBaseUrl()
   },
   /** A shared callback host can only identify a single workspace. */
-  get jiraWebhookBaseUrl(): string {
+  get webhookBaseUrl(): string {
     const cfg = loadConfig()
     if (cfg.tenancyMode === 'single' && cfg.webhookBaseUrl) return cfg.webhookBaseUrl
     return config.baseUrl

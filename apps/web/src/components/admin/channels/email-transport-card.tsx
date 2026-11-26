@@ -45,6 +45,12 @@ export function EmailTransportCard() {
             </TransportValue>
           }
         />
+        {data.inboundWebhookUrl && (
+          <SettingRow
+            label="Inbound webhook URL"
+            control={<TransportValue>{data.inboundWebhookUrl}</TransportValue>}
+          />
+        )}
         <SettingRow
           label="Custom sending domains"
           control={

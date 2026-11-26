@@ -81,3 +81,25 @@ describe('getEmailChannelStatusFn ownServer', () => {
     expect(await getStatus()).toMatchObject({ ownServer: false })
   })
 })
+
+it('advertises the public Resend endpoint while browser links use the app host', async () => {
+  stubEnv({ EMAIL_RESEND_API_KEY: 'resend-test' })
+  vi.stubEnv('BASE_URL', 'https://portal.example.com')
+  vi.stubEnv('WEBHOOK_BASE_URL', 'https://hooks.example.com')
+  vi.stubEnv('SECRET_KEY', 'x'.repeat(48))
+  vi.stubEnv('QUACKBACK_TENANCY', 'single')
+  vi.stubEnv('EMAIL_INBOUND_DOMAIN', 'inbound.example.com')
+  vi.stubEnv('EMAIL_INBOUND_SIGNING_SECRET', 'test-signing-secret')
+  const { resetConfig } = await import('../../config')
+  resetConfig()
+  try {
+    expect(await getStatus()).toMatchObject({
+      provider: 'resend',
+      inboundConfigured: true,
+      inboundWebhookUrl: 'https://hooks.example.com/api/chat/email/inbound',
+    })
+  } finally {
+    resetConfig()
+    vi.unstubAllEnvs()
+  }
+})

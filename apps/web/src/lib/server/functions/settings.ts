@@ -1047,6 +1047,7 @@ const moderationDefaultSchema = z.object({
 export const getEmailChannelStatusFn = createServerFn({ method: 'GET' }).handler(async () => {
   log.debug('get email channel status')
   await requireAuth({ permission: PERMISSIONS.SETTINGS_MANAGE })
+  const { config } = await import('@/lib/server/config')
   const { getEmailProvider, getEmailFrom } = await import('@quackback/email')
   const { isEmailInboundConfigured, inboundMintDomain } =
     await import('@/lib/server/domains/conversation/conversation.email-channel')
@@ -1059,10 +1060,14 @@ export const getEmailChannelStatusFn = createServerFn({ method: 'GET' }).handler
   } catch {
     fromAddress = null
   }
+  const ownServer = !isPooledTenancy()
+  const inboundConfigured = isEmailInboundConfigured()
   return {
     provider: getEmailProvider(),
+    inboundWebhookUrl:
+      ownServer && inboundConfigured ? `${config.webhookBaseUrl}/api/chat/email/inbound` : null,
     fromAddress,
-    inboundConfigured: isEmailInboundConfigured(),
+    inboundConfigured,
     // The domain as every reader of it resolves it, not as it was typed. A value
     // naming no single domain resolves to none, so this surface reports the
     // channel unconfigured rather than echoing a string nothing can receive on.
@@ -1072,7 +1077,7 @@ export const getEmailChannelStatusFn = createServerFn({ method: 'GET' }).handler
       : ('unavailable' as const),
     // Whether the server is this workspace's own to read about. On one shared
     // by many workspaces the page leaves the transport out.
-    ownServer: !isPooledTenancy(),
+    ownServer,
   }
 })
 
