@@ -7,7 +7,7 @@ import { PERMISSIONS } from '@/lib/shared/permissions'
 export const getPostJiraPanelFn = createServerFn({ method: 'GET' })
   .validator(z.object({ id: z.string() }))
   .handler(async ({ data }) => {
-    const auth = await requireAuth({ permission: PERMISSIONS.INTEGRATION_MANAGE })
+    const auth = await requireAuth({ permission: PERMISSIONS.POST_EDIT })
     const { getJiraPostPanel } = await import('@/lib/server/domains/posts/post-jira')
     return getJiraPostPanel(data.id as PostId, await policyActorFromAuth(auth))
   })
@@ -25,7 +25,7 @@ export const postJiraActionFn = createServerFn({ method: 'POST' })
     ])
   )
   .handler(async ({ data }) => {
-    const auth = await requireAuth({ permission: PERMISSIONS.INTEGRATION_MANAGE })
+    const auth = await requireAuth({ permission: PERMISSIONS.POST_EDIT })
     const actor = await policyActorFromAuth(auth)
     const { actOnJiraPost, unlinkJiraPost } = await import('@/lib/server/domains/posts/post-jira')
     if (data.action === 'unlink')

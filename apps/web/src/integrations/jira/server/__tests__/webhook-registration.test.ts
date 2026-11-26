@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   deleteJiraWebhook,
-  jiraProjectRef,
   listJiraWebhookIds,
   refreshJiraWebhooks,
   registerJiraWebhook,
 } from '../webhook-registration'
+
+import { jiraStatusProjects } from '../project-scope'
 
 beforeEach(() => {
   vi.restoreAllMocks()
@@ -91,11 +92,15 @@ describe('refreshJiraWebhooks', () => {
   })
 })
 
-describe('jiraProjectRef', () => {
-  it('takes the project half of the stored project:issueType composite', () => {
-    expect(jiraProjectRef('10000:10004')).toBe('10000')
-    expect(jiraProjectRef('PROJ')).toBe('PROJ')
-    expect(jiraProjectRef(undefined)).toBe('')
+describe('jiraStatusProjects', () => {
+  it('uses an imported filter when present, otherwise the selected project', () => {
+    expect(jiraStatusProjects({ channelId: '10000:10004', webhookProjectKeys: [] })).toEqual([
+      '10000',
+    ])
+    expect(
+      jiraStatusProjects({ channelId: 'PROJ', webhookProjectKeys: [' b ', 'A', 'B'] })
+    ).toEqual(['A', 'B'])
+    expect(jiraStatusProjects({})).toEqual([])
   })
 })
 
@@ -106,7 +111,9 @@ describe('registerJiraWebhook', () => {
       .mockResolvedValue(jsonResponse({ webhookRegistrationResult: [{ createdWebhookId: 99 }] }))
     vi.spyOn(globalThis, 'fetch').mockImplementation(fetchMock)
 
-    await registerJiraWebhook('tok', 'cloud-1', 'https://tenant.example/hook', '10000')
+    await registerJiraWebhook('tok', 'cloud-1', 'https://tenant.example/hook', {
+      channelId: '10000',
+    })
 
     expect(fetchMock.mock.calls[0][1].signal).toBeInstanceOf(AbortSignal)
   })
@@ -118,12 +125,9 @@ describe('registerJiraWebhook', () => {
     })
     vi.spyOn(globalThis, 'fetch').mockImplementation(fetchMock)
 
-    const result = await registerJiraWebhook(
-      'tok',
-      'cloud-1',
-      'https://app.example.com/hook',
-      'PROJ'
-    )
+    const result = await registerJiraWebhook('tok', 'cloud-1', 'https://app.example.com/hook', {
+      channelId: 'PROJ',
+    })
 
     expect(result).toEqual({ webhookId: '42' })
     const body = JSON.parse(fetchMock.mock.calls[0][1].body)
@@ -141,7 +145,7 @@ describe('registerJiraWebhook', () => {
     } as Response)
 
     await expect(
-      registerJiraWebhook('tok', 'cloud-1', 'https://app.example.com/hook', 'PROJ')
+      registerJiraWebhook('tok', 'cloud-1', 'https://app.example.com/hook', { channelId: 'PROJ' })
     ).rejects.toThrow('Operator is not is unsupported')
   })
 
@@ -152,7 +156,9 @@ describe('registerJiraWebhook', () => {
     })
     vi.spyOn(globalThis, 'fetch').mockImplementation(fetchMock)
 
-    await registerJiraWebhook('tok', 'cloud-1', 'https://app.example.com/hook', '10000')
+    await registerJiraWebhook('tok', 'cloud-1', 'https://app.example.com/hook', {
+      channelId: '10000',
+    })
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).webhooks[0].jqlFilter).toBe(
       'project = 10000'
     )
@@ -160,7 +166,9 @@ describe('registerJiraWebhook', () => {
 
   it('rejects a project ref that is not a safe JQL token', async () => {
     await expect(
-      registerJiraWebhook('tok', 'cloud-1', 'https://app.example.com/hook', 'PROJ OR 1=1')
+      registerJiraWebhook('tok', 'cloud-1', 'https://app.example.com/hook', {
+        channelId: 'PROJ OR 1=1',
+      })
     ).rejects.toThrow('Invalid Jira project reference')
   })
 })

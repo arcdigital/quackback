@@ -183,6 +183,12 @@ export async function validateSyncSource(operation: SyncOperation): Promise<Sync
       !permissions.has(PERMISSIONS.INTEGRATION_MANAGE) &&
       !(operation.kind === 'archive' && permissions.has(PERMISSIONS.POST_DELETE)) &&
       !(
+        operation.provider === 'jira' &&
+        operation.kind === 'create' &&
+        operation.sourceType === 'post' &&
+        permissions.has(PERMISSIONS.POST_EDIT)
+      ) &&
+      !(
         operation.kind === 'create' &&
         operation.sourceType === 'ticket' &&
         permissions.has(PERMISSIONS.TICKET_ASSIGN)

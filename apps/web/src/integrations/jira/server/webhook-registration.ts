@@ -9,6 +9,7 @@
  * PUT /rest/api/3/webhook/refresh extends them; the scheduling that calls it lives
  * in lib/server/integrations/jira-webhook-refresh-queue.ts.
  */
+import { jiraStatusProjects } from './project-scope'
 import { integrationFetch } from '@/lib/server/integrations/sync/transport'
 
 interface JiraWebhookResult {
@@ -22,24 +23,19 @@ export interface JiraWebhookRefresh {
   invalidWebhookIds: string[]
 }
 
-const PROJECT_REF = /^[A-Za-z0-9_]+$/
 const WEBHOOK_ID = /^\d+$/
 const WEBHOOK_LIST_PAGE_SIZE = 100
 /** Far above any real install's webhook count; a list that never ends is an error, not a loop. */
 const WEBHOOK_LIST_MAX_PAGES = 50
 
-/** The project half of the `projectId:issueTypeId` composite stored as the channel id. */
-export function jiraProjectRef(channelId: unknown): string {
-  return String(channelId ?? '').split(':')[0]
-}
-
 export async function registerJiraWebhook(
   accessToken: string,
   cloudId: string,
   callbackUrl: string,
-  projectRef: string
+  config: Record<string, unknown>
 ): Promise<JiraWebhookResult> {
-  if (!PROJECT_REF.test(projectRef)) {
+  const projects = jiraStatusProjects(config)
+  if (!projects.length) {
     throw new Error('Invalid Jira project reference')
   }
 
@@ -56,7 +52,10 @@ export async function registerJiraWebhook(
         url: callbackUrl,
         webhooks: [
           {
-            jqlFilter: `project = ${projectRef}`,
+            jqlFilter:
+              projects.length === 1
+                ? `project = ${projects[0]}`
+                : `project in (${projects.map((ref) => `"${ref}"`).join(', ')})`,
             events: ['jira:issue_updated'],
           },
         ],

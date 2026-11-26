@@ -115,7 +115,7 @@ export const PostModalContent = memo(function PostModalContent({
   const { data: statuses = [] } = useQuery(adminQueries.statuses())
   const { data: boards = [] } = useQuery(adminQueries.boards())
 
-  const canGenerateSummary = usePermission(PERMISSIONS.POST_EDIT)
+  const canEditFeedback = usePermission(PERMISSIONS.POST_EDIT)
   const generateSummary = useMutation({
     mutationFn: (id: PostId) => generatePostSummaryFn({ data: { id } }),
     onSuccess: (_, id) => queryClient.invalidateQueries({ queryKey: inboxKeys.detail(id) }),
@@ -622,7 +622,7 @@ export const PostModalContent = memo(function PostModalContent({
 
               {/* AI section — summary + similar posts */}
               <div className="mt-8 space-y-3">
-                {canGenerateSummary && !post.deletedAt && (
+                {canEditFeedback && !post.deletedAt && (
                   <Button
                     variant="outline"
                     size="sm"
@@ -642,11 +642,9 @@ export const PostModalContent = memo(function PostModalContent({
                     summaryUpdatedAt={post.summaryUpdatedAt ?? null}
                   />
                 )}
-                {canManageIntegrations &&
-                  !post.deletedAt &&
-                  post.moderationState === 'published' && (
-                    <PostJiraActions key={postId} postId={postId} />
-                  )}
+                {canEditFeedback && !post.deletedAt && post.moderationState === 'published' && (
+                  <PostJiraActions key={postId} postId={postId} />
+                )}
                 <SimilarPostsCard postId={postId} onNavigateToPost={onNavigateToPost} />
               </div>
             </div>

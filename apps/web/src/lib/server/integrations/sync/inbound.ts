@@ -12,12 +12,13 @@ import {
   resolveStatusMapping,
   resolveTicketStatusMapping,
   type StatusMappings,
-} from '../status-mapping'
+} from '@/lib/shared/integration-status-mapping'
 import type { InboundWebhookResult } from '../inbound-types'
 import { installationIdentity, syncDestination, syncOperationKey, syncHash } from './identity'
 import { queueSyncOperation, type SyncTransaction } from './ledger'
 import type { SyncClaim, SyncOutcome } from './types'
 import { hasNewerInbound } from './ordering'
+import { matchesJiraProject } from '@/integrations/jira/server/project-scope'
 import { getIntegration } from '../index'
 import { getIntegrationAuth } from '../token-refresh'
 
@@ -156,6 +157,15 @@ export async function applyInboundStatus(
       syncHash(syncDestination({ channelId: config.channelId }, config, getIntegration('jira')))
   )
     return { state: 'cancelled', errorCode: 'installation_changed' }
+  // Older queued deliveries were verified against the single destination project.
+  if (
+    op.provider === 'jira' &&
+    (result.jiraProject ||
+      (Array.isArray(config.webhookProjectKeys) && config.webhookProjectKeys.length))
+  ) {
+    if (!matchesJiraProject(config, result.jiraProject ?? {}))
+      return { state: 'cancelled', errorCode: 'installation_changed' }
+  }
   // Serialize local changes from different remote links to this source too.
   await tx.execute(
     sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${op.sourceType}:${op.sourceId}`}, 0))`

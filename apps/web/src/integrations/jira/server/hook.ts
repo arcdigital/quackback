@@ -33,6 +33,7 @@ export function parseJiraChannelId(channelId: string): {
 export interface JiraConfig {
   accessToken: string
   cloudId: string
+  reporterAccountId?: string
   siteUrl?: string
   issueTypeId?: string
   rootUrl: string
@@ -42,7 +43,8 @@ export interface JiraConfig {
 export const jiraHook: IntegrationHook = {
   async run(event: EventData, target: unknown, config: unknown): Promise<DeliveryOutcome> {
     const { channelId } = target as JiraTarget
-    const { accessToken, cloudId, siteUrl, issueTypeId, rootUrl, links } = config as JiraConfig
+    const { accessToken, cloudId, siteUrl, issueTypeId, reporterAccountId, rootUrl, links } =
+      config as JiraConfig
 
     if (event.type !== 'post.created') {
       return { state: 'succeeded' }
@@ -66,6 +68,7 @@ export const jiraHook: IntegrationHook = {
     const issueBody: Record<string, unknown> = {
       fields: {
         project: { id: projectId },
+        ...(reporterAccountId?.trim() ? { reporter: { id: reporterAccountId.trim() } } : {}),
         summary: title,
         description,
         ...(resolvedIssueTypeId ? { issuetype: { id: resolvedIssueTypeId } } : {}),

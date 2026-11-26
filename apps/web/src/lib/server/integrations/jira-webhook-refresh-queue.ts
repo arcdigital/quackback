@@ -33,11 +33,11 @@ import { logger } from '@/lib/server/logger'
 import { dueWithin, registerWorkspaceDeadline } from '@/lib/server/jobs/deadlines'
 import {
   deleteJiraWebhook,
-  jiraProjectRef,
   listJiraWebhookIds,
   refreshJiraWebhooks,
   registerJiraWebhook,
 } from '@/integrations/jira/server/webhook-registration'
+import { jiraStatusProjects } from '@/integrations/jira/server/project-scope'
 import { getIntegrationAuth } from './token-refresh'
 import { buildWebhookCallbackUrl } from './webhook-registration'
 
@@ -204,7 +204,7 @@ async function refreshJiraWebhook(row: JiraStatusSyncRow, now: Date): Promise<Re
     auth.accessToken,
     cloudId,
     buildWebhookCallbackUrl('jira'),
-    jiraProjectRef(auth.config.channelId)
+    auth.config
   )
   // Jira caps an app's dynamic webhooks, so a replacement that is not stored, whether
   // a newer write won or the save failed, is deleted rather than left registered.
@@ -251,7 +251,7 @@ async function recordFailure(row: JiraStatusSyncRow, now: Date, err: unknown): P
 interface RefreshInputs {
   webhookId: string | null
   cloudId: string | null
-  projectRef: string
+  projects: string
   connectedAt: Date | null
 }
 
@@ -263,7 +263,7 @@ function expectedInputs(
   return {
     webhookId,
     cloudId,
-    projectRef: jiraProjectRef(row.config.channelId),
+    projects: JSON.stringify(jiraStatusProjects(row.config)),
     connectedAt: row.connectedAt,
   }
 }
@@ -312,7 +312,7 @@ async function writeWebhookState(
     if (config.statusSyncEnabled !== true) return false
     if (nonEmpty(config.externalWebhookId) !== expected.webhookId) return false
     if (nonEmpty(config.cloudId) !== expected.cloudId) return false
-    if (jiraProjectRef(config.channelId) !== expected.projectRef) return false
+    if (JSON.stringify(jiraStatusProjects(config)) !== expected.projects) return false
     if (current.connectedAt?.getTime() !== expected.connectedAt?.getTime()) return false
 
     const next: Record<string, unknown> = { ...config }
