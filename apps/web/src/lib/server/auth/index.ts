@@ -543,9 +543,7 @@ async function createAuth() {
       // with the old password is signed out, on every device.
       revokeSessionsOnPasswordReset: true,
       // Completing a reset proves inbox ownership (the user received and
-      // used the emailed token), so mark the email verified. Password
-      // signup never verifies otherwise, and an unverified local user is
-      // blocked from linking OAuth/OIDC providers into their account.
+      // used the emailed token), so mark the email verified.
       //
       // For an address that was not verified, the reset is its first proof.
       // Provider links and sessions from before it go in the same write that
@@ -579,6 +577,8 @@ async function createAuth() {
       accountLinking: {
         enabled: true,
         trustedProviders,
+        // Trusted employee SSO may claim an existing imported identity on email match.
+        requireLocalEmailVerified: false,
         // Let someone already signed in attach a provider whose address differs
         // from their account's. Without it a provider that releases no email —
         // and therefore signs people in under a placeholder address — can never

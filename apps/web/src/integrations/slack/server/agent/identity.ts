@@ -4,6 +4,9 @@ import type { PrincipalId } from '@quackback/ids'
 import { permissionsForPrincipal } from '@/lib/server/policy/permissions'
 import type { Actor } from '@/lib/server/policy/types'
 import { isPausedTeamSeat } from '@/lib/server/domains/plan-limits/plan-limits.seats'
+import { clearUnprovenAccess } from '@/lib/server/auth/clear-unproven-access'
+import { reevaluateSegmentsForPerson } from '@/lib/server/domains/segments/segment-person-change'
+
 export type SlackMember = { id: PrincipalId; role: 'admin' | 'member'; displayName: string | null }
 const member = (row: typeof principal.$inferSelect | undefined): SlackMember | null =>
   row && row.type === 'user' && row.userId && (row.role === 'admin' || row.role === 'member')
@@ -23,19 +26,36 @@ const defaults: SlackIdentityDeps = {
     return member(await db.query.principal.findFirst({ where: eq(principal.id, link.principalId) }))
   },
   async byEmail(email) {
-    const rows = await db
-      .select({ principal })
-      .from(principal)
-      .innerJoin(user, eq(principal.userId, user.id))
-      .where(
-        and(
-          sql`lower(${user.email}) = ${email.toLowerCase()}`,
-          eq(user.emailVerified, true),
-          eq(principal.type, 'user')
-        )
+    const normalized = email.trim().toLowerCase()
+    const match = await db.transaction(async (tx) => {
+      const rows = await tx
+        .select({ principal, verified: user.emailVerified })
+        .from(principal)
+        .innerJoin(user, eq(principal.userId, user.id))
+        .where(and(sql`lower(${user.email}) = ${normalized}`, eq(principal.type, 'user')))
+        .limit(2)
+        .for('update')
+      const match = rows.length === 1 ? rows[0] : null
+      if (!match?.principal.userId) return null
+      if (!match.verified) {
+        if (!member(match.principal)) {
+          await clearUnprovenAccess(tx, match.principal.userId, { keepCredential: false })
+        }
+        await tx
+          .update(user)
+          .set({ emailVerified: true, updatedAt: new Date() })
+          .where(eq(user.id, match.principal.userId))
+      }
+      return match
+    })
+    if (match && !match.verified) {
+      await reevaluateSegmentsForPerson(
+        { principalId: match.principal.id },
+        ['email_verified', 'signup_source'],
+        'slack'
       )
-      .limit(2)
-    return rows.length === 1 ? member(rows[0]?.principal) : null
+    }
+    return member(match?.principal)
   },
   async link(team, slackUser, principalId) {
     await db
@@ -54,7 +74,16 @@ export async function resolveSlackPrincipal(
   // A former member's existing link must not silently rebind to another user.
   if (linked !== undefined) return linked
   const result = await client.users.info({ user: slackUser })
-  if (!result.ok || result.user?.deleted || result.user?.is_bot || !result.user?.profile?.email)
+  if (
+    !result.ok ||
+    result.user?.team_id !== team ||
+    result.user.id !== slackUser ||
+    result.user.deleted ||
+    result.user.is_bot ||
+    result.user.is_restricted ||
+    result.user.is_ultra_restricted ||
+    !result.user.profile?.email
+  )
     return null
   const person = await deps.byEmail(result.user.profile.email)
   if (!person) return null
