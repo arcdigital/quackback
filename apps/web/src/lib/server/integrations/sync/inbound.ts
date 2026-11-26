@@ -21,6 +21,14 @@ import { hasNewerInbound } from './ordering'
 import { getIntegration } from '../index'
 import { getIntegrationAuth } from '../token-refresh'
 
+function automaticStatus(provider: string, sourceType: string) {
+  // Linked Jira tickets require review even when the issue and project are verified.
+  return (
+    getIntegration(provider)?.inbound?.statusMode === 'automatic' &&
+    (provider !== 'jira' || sourceType === 'post')
+  )
+}
+
 /** Persist the authenticated body before any provider reads or enrichment. */
 export async function queueInboundWebhook(
   integration: typeof integrations.$inferSelect,
@@ -60,6 +68,16 @@ export async function parseInboundWebhook(
   const handler = getIntegration(integration.integrationType)?.inbound
   if (!handler || typeof data.body !== 'string') throw new Error('Inbound handler unavailable')
   const auth = await getIntegrationAuth(integration.id)
+  if (integration.integrationType === 'jira') {
+    const expected = integration.config
+    if (
+      auth.installation !== installationIdentity(integration) ||
+      auth.config.cloudId !== expected.cloudId ||
+      auth.config.siteUrl !== expected.siteUrl ||
+      auth.config.channelId !== expected.channelId
+    )
+      throw new Error('Jira connection changed')
+  }
   const result = await handler.parseStatusChange(data.body, auth.config, {
     ...auth.secrets,
     accessToken: auth.accessToken,
@@ -130,8 +148,14 @@ export async function applyInboundStatus(
   const config = (integration.config ?? {}) as Record<string, unknown>
   if (!config.statusSyncEnabled || !integration.principalId)
     return { state: 'cancelled', errorCode: 'installation_changed' }
-  if (getIntegration(op.provider)?.inbound?.statusMode !== 'automatic' || !result.destinationId)
+  if (!automaticStatus(op.provider, op.sourceType) || !result.destinationId)
     return { state: 'conflict', errorCode: 'missing_baseline' }
+  if (
+    op.provider === 'jira' &&
+    op.destinationKey !==
+      syncHash(syncDestination({ channelId: config.channelId }, config, getIntegration('jira')))
+  )
+    return { state: 'cancelled', errorCode: 'installation_changed' }
   // Serialize local changes from different remote links to this source too.
   await tx.execute(
     sql`SELECT pg_advisory_xact_lock(hashtextextended(${`${op.sourceType}:${op.sourceId}`}, 0))`
@@ -150,6 +174,7 @@ export async function applyInboundStatus(
         eq(links.syncScope, `${op.installation}:${op.destinationKey}`)
       )
     )
+    .for('update')
   if (!link || link.externalId !== result.externalId)
     return { state: 'cancelled', errorCode: 'source_unavailable' }
   const remoteState = result.externalStatus.slice(0, 64)
@@ -208,8 +233,6 @@ export async function fanOutInboundStatus(
   const op = claim.operation
   const config = (integration.config ?? {}) as Record<string, unknown>
   if (!config.statusSyncEnabled) return
-  const automatic =
-    getIntegration(op.provider)?.inbound?.statusMode === 'automatic' && !!result.destinationId
   // Missing signed scope is sufficient only for a manual review of an existing
   // link in the current destination. It must never authorize a local update.
   const destination = result.destinationId
@@ -246,6 +269,7 @@ export async function fanOutInboundStatus(
   ])
   for (const link of [...postLinks, ...ticketLinks]) {
     const sourceType = 'postId' in link ? 'post' : 'ticket'
+    const automatic = automaticStatus(op.provider, sourceType) && !!result.destinationId
     const sourceId = 'postId' in link ? link.postId : link.ticketId
     await queueSyncOperation(
       {

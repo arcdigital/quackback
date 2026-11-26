@@ -18,7 +18,7 @@ import { getJiraIssueStatus, type JiraIssueStatus } from '@/integrations/jira/se
 import { jiraProjectRef } from '@/integrations/jira/server/webhook-registration'
 
 /** True or false when the project can be compared, null when either side is unknown. */
-function matchesProject(projectRef: string, issue: JiraIssueStatus): boolean | null {
+export function matchesJiraProject(projectRef: string, issue: JiraIssueStatus): boolean | null {
   if (!projectRef) return null
   // The ref is a numeric project id; legacy configs hold a project key.
   if (/^\d+$/.test(projectRef)) {
@@ -105,7 +105,7 @@ export const jiraInboundHandler: InboundWebhookHandler = {
     if (sameIssue === false) return null
 
     const channelId = typeof config.channelId === 'string' ? config.channelId : ''
-    const projectMatch = matchesProject(jiraProjectRef(channelId), current)
+    const projectMatch = matchesJiraProject(jiraProjectRef(channelId), current)
     if (projectMatch === false) return null
 
     return {

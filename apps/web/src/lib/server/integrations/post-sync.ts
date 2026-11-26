@@ -86,6 +86,7 @@ export async function syncPostIntegrations(
     }
   }
   for (const { link, integration } of links) {
+    if (integration.integrationType === 'jira') continue
     if (!link.syncScope || !getIntegration(integration.integrationType)?.linkedItems) continue
     try {
       const installation = installationIdentity(integration)
