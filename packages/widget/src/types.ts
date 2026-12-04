@@ -30,6 +30,8 @@ export interface InitOptions {
   instanceUrl: InstanceUrl
   placement?: 'left' | 'right'
   defaultBoard?: string
+  /** Limit changelog entries, launcher announcements and unread badges to this category ID. */
+  changelogCategoryId?: string
   /** Set `launcher: false` to hide the default floating button and open programmatically. */
   launcher?: boolean
   /**

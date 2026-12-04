@@ -1,8 +1,12 @@
 import { createServerFn } from '@tanstack/react-start'
-import { getChangelogSchema, listPublicChangelogsSchema } from '@/lib/shared/schemas/changelog'
+import {
+  changelogCategoryIdSchema,
+  getChangelogSchema,
+  listPublicChangelogsSchema,
+} from '@/lib/shared/schemas/changelog'
 
 export const widgetGetPublicChangelogFn = createServerFn({ method: 'GET' })
-  .validator(getChangelogSchema)
+  .validator(getChangelogSchema.extend({ categoryId: changelogCategoryIdSchema.optional() }))
   .handler(async ({ data }) => {
     const { getOptionalWidgetAuth } = await import('../widget-auth')
     const { runGetPublicChangelog } = await import('../changelog')

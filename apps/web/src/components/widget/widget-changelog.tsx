@@ -1,10 +1,11 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { FormattedMessage } from 'react-intl'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { contentPreview } from '@/lib/shared/utils/string'
 import { cn } from '@/lib/shared/utils'
 import {
+  WidgetChangelogCategory,
   shouldClearUnavailableChangelogCategory,
   widgetChangelogLabelsQuery,
   widgetChangelogListQuery,
@@ -47,16 +48,20 @@ const lastVisit: {
 }
 
 export function WidgetChangelog({ teamName, onEntrySelect }: WidgetChangelogProps) {
+  const fixedCategoryId = useContext(WidgetChangelogCategory)
   const [activeCategoryId, setActiveCategoryId] = useState<ChangelogCategoryId | null>(
     lastVisit.categoryId
   )
   const { sessionVersion, user, identityResolved } = useWidgetAuth()
   // Wait until identify settles before advancing a person's seen marker.
-  const scope = seenScope(user, identityResolved)
+  const scope = seenScope(user, identityResolved, fixedCategoryId)
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } = useInfiniteQuery(
-    widgetChangelogListQuery(sessionVersion, activeCategoryId ?? undefined)
+    widgetChangelogListQuery(sessionVersion, fixedCategoryId ?? activeCategoryId ?? undefined)
   )
-  const { data: categories } = useQuery(widgetChangelogLabelsQuery(sessionVersion))
+  const { data: categories } = useQuery({
+    ...widgetChangelogLabelsQuery(sessionVersion),
+    enabled: !fixedCategoryId,
+  })
   useEffect(() => {
     lastVisit.categoryId = activeCategoryId
   }, [activeCategoryId])
@@ -118,7 +123,7 @@ export function WidgetChangelog({ teamName, onEntrySelect }: WidgetChangelogProp
     return <WidgetChangelogListSkeleton />
   }
 
-  if (entries.length === 0 && !activeCategoryId) {
+  if (entries.length === 0 && (!activeCategoryId || fixedCategoryId)) {
     return (
       <div className="flex flex-col h-full items-center justify-center py-10 text-center px-4">
         <NewspaperIcon className="w-8 h-8 text-muted-foreground/30 mb-2" />
@@ -157,7 +162,7 @@ export function WidgetChangelog({ teamName, onEntrySelect }: WidgetChangelogProp
           )}
         </header>
 
-        {!!categories?.length && (
+        {!fixedCategoryId && !!categories?.length && (
           <div className="mb-2 flex flex-wrap gap-1 px-1">
             <button
               type="button"

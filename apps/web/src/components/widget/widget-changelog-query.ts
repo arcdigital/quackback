@@ -1,3 +1,4 @@
+import { createContext } from 'react'
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
 import {
   widgetListChangelogCategoriesFn,
@@ -5,6 +6,8 @@ import {
 } from '@/lib/server/functions/widget/changelog'
 import { getWidgetAuthHeaders } from '@/lib/client/widget-auth'
 import { INITIAL_SESSION_VERSION, widgetQueryKeys } from '@/lib/client/hooks/use-widget-vote'
+
+export const WidgetChangelogCategory = createContext<string | undefined>(undefined)
 
 const STALE_TIME_MEDIUM = 60 * 1000
 

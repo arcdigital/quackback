@@ -6,6 +6,7 @@ export interface PanelOptions {
   widgetUrl: string
   placement: 'left' | 'right'
   defaultBoard?: string
+  changelogCategoryId?: string
   showCloseButton?: boolean
   locale?: string
   onBackdropClick: () => void
@@ -36,6 +37,8 @@ export function createPanel(opts: PanelOptions): PanelHandle {
 
   const params: string[] = []
   if (opts.defaultBoard) params.push(`board=${encodeURIComponent(opts.defaultBoard)}`)
+  if (opts.changelogCategoryId)
+    params.push(`changelogCategoryId=${encodeURIComponent(opts.changelogCategoryId)}`)
   if (opts.showCloseButton) params.push('showClose=1')
   if (opts.locale) params.push(`locale=${encodeURIComponent(opts.locale)}`)
   const url = opts.widgetUrl + (params.length ? '?' + params.join('&') : '')

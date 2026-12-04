@@ -227,7 +227,7 @@ export const resolveChangelogReader = createServerOnlyFn(async function resolveC
  */
 export const runGetPublicChangelog = createServerOnlyFn(async function runGetPublicChangelog(
   authCtx: Awaited<ReturnType<typeof getOptionalAuth>>,
-  data: z.infer<typeof getChangelogSchema>
+  data: z.infer<typeof getChangelogSchema> & { categoryId?: string }
 ) {
   log.debug({ changelog_id: data.id }, 'get public changelog')
   // Anything that is not a changelog TypeID (e.g. a guessed /changelog/rss
@@ -248,7 +248,7 @@ export const runGetPublicChangelog = createServerOnlyFn(async function runGetPub
     )
   }
 
-  const entry = await getPublicChangelogById(data.id as ChangelogId, actor)
+  const entry = await getPublicChangelogById(data.id as ChangelogId, actor, data.categoryId)
 
   return {
     ...entry,

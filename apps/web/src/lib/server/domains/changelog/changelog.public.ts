@@ -103,7 +103,8 @@ export async function getPublicChangelogMetaById(
  */
 export async function getPublicChangelogById(
   id: ChangelogId,
-  actor: Actor = ANONYMOUS_ACTOR
+  actor: Actor = ANONYMOUS_ACTOR,
+  categoryId?: string
 ): Promise<PublicChangelogEntry> {
   const now = new Date()
 
@@ -122,7 +123,10 @@ export async function getPublicChangelogById(
   // entry, so a gated entry can't be distinguished from one that doesn't exist.
   const categoriesMap = await getCategoriesForEntries([id])
   const categories = categoriesMap.get(id) ?? []
-  if (!categoryGateAllows(categories, actor)) {
+  if (
+    (categoryId && !categories.some((category) => category.id === categoryId)) ||
+    !categoryGateAllows(categories, actor)
+  ) {
     throw new NotFoundError(
       'CHANGELOG_NOT_FOUND',
       `Published changelog entry with ID ${id} not found`

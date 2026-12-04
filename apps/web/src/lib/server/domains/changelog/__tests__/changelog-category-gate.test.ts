@@ -18,7 +18,7 @@ import {
   getEntryCategoryIds,
   setEntryCategories,
 } from '../changelog-category.service'
-import { listPublicChangelogs } from '../changelog.public'
+import { getPublicChangelogById, listPublicChangelogs } from '../changelog.public'
 import { ANONYMOUS_ACTOR, type Actor } from '@/lib/server/policy/types'
 
 const fixture = await createDbTestFixture({
@@ -151,6 +151,12 @@ describe.skipIf(!fixture.available)(
       await testDb
         .insert(changelogEntries)
         .values({ title: 'Newer unrelated entry', content: 'body', publishedAt: minutes(4) })
+      await expect(getPublicChangelogById(open, ANONYMOUS_ACTOR, label.id)).resolves.toMatchObject({
+        id: open,
+      })
+      await expect(
+        getPublicChangelogById(open, ANONYMOUS_ACTOR, createId('changelog_category'))
+      ).rejects.toMatchObject({ code: 'CHANGELOG_NOT_FOUND' })
       const result = await listPublicChangelogs({ limit: 1, categoryId: label.id }, ANONYMOUS_ACTOR)
       expect(result.items.map((e) => e.id)).toEqual([open])
       expect(result.hasMore).toBe(false)

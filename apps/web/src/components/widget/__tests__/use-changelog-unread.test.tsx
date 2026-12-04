@@ -32,6 +32,7 @@ vi.mock('@/lib/server/functions/widget/changelog', () => ({
   widgetListChangelogCategoriesFn: () => Promise.resolve([]),
 }))
 
+import { WidgetChangelogCategory } from '../widget-changelog-query'
 import { useChangelogUnread } from '../use-changelog-unread'
 
 beforeEach(() => {
@@ -43,10 +44,14 @@ beforeEach(() => {
   auth.identityResolved = true
 })
 
-function setup() {
+function setup(categoryId?: string) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } })
   const wrapper = ({ children }: { children: ReactNode }) => (
-    <QueryClientProvider client={qc}>{children}</QueryClientProvider>
+    <QueryClientProvider client={qc}>
+      <WidgetChangelogCategory.Provider value={categoryId}>
+        {children}
+      </WidgetChangelogCategory.Provider>
+    </QueryClientProvider>
   )
   const loaded = () =>
     qc
@@ -55,6 +60,18 @@ function setup() {
       .some((q) => q.state.data !== undefined)
   return { qc, wrapper, loaded }
 }
+
+it('keeps the category feed and its unread marker separate from the unrestricted embed', async () => {
+  const categoryId = 'changelog_category_01h455vb4pex5vsknk084sn02q'
+  const globalMarker = 'quackback:changelog-seen-at:anonymous'
+  localStorage.setItem(globalMarker, entry(4).publishedAt)
+  const { qc, wrapper } = setup(categoryId)
+  const hook = renderHook(() => useChangelogUnread(true), { wrapper })
+  await waitFor(() => expect(hook.result.current.ready).toBe(true))
+  expect(qc.getQueryCache().getAll()[0].queryKey).toContain(categoryId)
+  expect(localStorage.getItem(globalMarker + ':' + categoryId)).toBe(entry(1).publishedAt)
+  expect(localStorage.getItem(globalMarker)).toBe(entry(4).publishedAt)
+})
 
 it('badges an entry published later for a visitor who never opened the Changelog tab', async () => {
   const { qc, wrapper, loaded } = setup()
@@ -216,7 +233,7 @@ describe('the unread count as a lower bound', () => {
   })
 })
 
-describe('entries the What\'s new card may announce', () => {
+describe("entries the What's new card may announce", () => {
   const KEY = 'quackback:changelog-seen-at:anonymous'
   const announced = (n: number, announceOnLauncher?: boolean) =>
     announceOnLauncher === undefined ? entry(n) : { ...entry(n), announceOnLauncher }

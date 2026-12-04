@@ -211,6 +211,8 @@ Quackback.open({ postId: 'post_01h...' }) // specific post
 Quackback.open({ articleId: 'article_01h...' }) // help article TypeID or slug
 ```
 
+Set `changelogCategoryId` in `init` (or `?changelogCategoryId=` on the iframe) to show only that category in the Changelog tab, Home teaser, launcher cards and unread badge. Use the category ID returned by the `list_changelog_categories` MCP tool. Existing audience restrictions still apply. Omit the option to show all visible updates.
+
 `postId` and `articleId` win over `view` if both are set. `board` on `open` only applies to `view: 'new-post'`. Home / Popular Ideas filtering uses `init({ defaultBoard })` or the iframe `?board=` param.
 
 Every `open` field is live. A disabled surface or an unseen board fails closed — the panel still opens, but the widget does not invent access.

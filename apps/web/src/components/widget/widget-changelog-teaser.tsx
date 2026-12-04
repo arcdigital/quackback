@@ -1,8 +1,9 @@
+import { useContext } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { FormattedMessage } from 'react-intl'
 import { contentPreview } from '@/lib/shared/utils/string'
 import { LocalDate } from '@/components/ui/local-date'
-import { widgetChangelogListQuery } from './widget-changelog-query'
+import { WidgetChangelogCategory, widgetChangelogListQuery } from './widget-changelog-query'
 import { useWidgetAuth } from './widget-auth-provider'
 
 /** The entry's date, e.g. "Oct 1, 2026", in the reader's zone once hydrated. */
@@ -23,8 +24,9 @@ interface WidgetChangelogTeaserProps {
  * they never disagree about whether content exists.
  */
 export function WidgetChangelogTeaser({ onOpenEntry, onSeeAll }: WidgetChangelogTeaserProps) {
+  const categoryId = useContext(WidgetChangelogCategory)
   const { sessionVersion } = useWidgetAuth()
-  const { data } = useInfiniteQuery(widgetChangelogListQuery(sessionVersion))
+  const { data } = useInfiniteQuery(widgetChangelogListQuery(sessionVersion, categoryId))
   const latest = data?.pages[0]?.items[0]
   if (!latest) return null
 

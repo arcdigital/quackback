@@ -39,7 +39,11 @@ import { WidgetHeroBackdrop } from '@/components/widget/widget-hero-backdrop'
 import type { ConversationId } from '@quackback/ids'
 import { useWidgetAuth } from '@/components/widget/widget-auth-provider'
 import { portalQueries } from '@/lib/client/queries/portal'
-import { widgetChangelogListQuery } from '@/components/widget/widget-changelog-query'
+import { changelogCategoryIdSchema } from '@/lib/shared/schemas/changelog'
+import {
+  WidgetChangelogCategory,
+  widgetChangelogListQuery,
+} from '@/components/widget/widget-changelog-query'
 import { widgetHelpCategoriesQuery } from '@/components/widget/widget-help-query'
 import { widgetFetchBoardCapabilitiesFn } from '@/lib/server/functions/widget/posts'
 import { getShowPoweredByFn } from '@/lib/server/functions/powered-by'
@@ -133,6 +137,7 @@ function lazyViewLoadersFor(tabs: {
 
 const searchSchema = z.object({
   board: z.string().optional(),
+  changelogCategoryId: changelogCategoryIdSchema.optional(),
   // `?c=<conversationId>` opens the widget straight to Messenger — used by the
   // deep link in agent-reply emails. Navigation only; carries no capability.
   c: z.string().optional(),
@@ -231,7 +236,9 @@ export const Route = createFileRoute('/widget/')({
         : Promise.resolve(),
       changelogTabEnabled
         ? queryClient
-            .ensureInfiniteQueryData(widgetChangelogListQuery(INITIAL_SESSION_VERSION))
+            .ensureInfiniteQueryData(
+              widgetChangelogListQuery(INITIAL_SESSION_VERSION, search.changelogCategoryId)
+            )
             .catch(() => {})
         : Promise.resolve(),
       helpTabEnabled
@@ -374,8 +381,13 @@ export const Route = createFileRoute('/widget/')({
 
 function WidgetRoute() {
   const { tabs } = Route.useLoaderData()
+  const { changelogCategoryId } = Route.useSearch()
   if (contentSurfaceCount(tabs) === 0) return null
-  return <WidgetPage />
+  return (
+    <WidgetChangelogCategory.Provider value={changelogCategoryId}>
+      <WidgetPage />
+    </WidgetChangelogCategory.Provider>
+  )
 }
 
 interface SuccessPost {
