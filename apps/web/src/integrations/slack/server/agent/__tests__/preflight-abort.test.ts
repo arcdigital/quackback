@@ -166,3 +166,29 @@ it('replies that the period is used up and to upgrade when the AI budget is spen
     })
   )
 })
+
+it.each([
+  ['/quackback', true],
+  ['/qbdev', true],
+  ['/icshelpbot', true],
+  ['/unknown', false],
+] as const)(
+  'routes slash command %s to assistant preflight only when allowed',
+  async (command, allowed) => {
+    mocks.enforceBudget.mockRejectedValueOnce(new Error('AI budget spent'))
+    await handleSlackHookJob({
+      payload: {
+        kind: 'commands',
+        encryptedPayload: JSON.stringify({
+          command,
+          team_id: 'T1',
+          channel_id: 'C1',
+          user_id: 'U1',
+          trigger_id: 'trigger-1',
+          text: 'hello',
+        }),
+      },
+    } as never)
+    expect(mocks.enforceBudget).toHaveBeenCalledTimes(allowed ? 1 : 0)
+  }
+)
