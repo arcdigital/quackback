@@ -8,7 +8,7 @@ Quackback answers linked teammates in channel threads and DMs, and proposes feed
 2. Replace `https://YOUR_WEBHOOK_HOST` in all four request URLs with `WEBHOOK_BASE_URL` (or `BASE_URL` when unset). Slack sends signed POSTs to `/api/integrations/slack/hooks/{events,interactions,commands,options}`.
 3. Under Settings → Integrations → Slack, save the app's Client ID, Client Secret and Signing Secret. Leave `INTEGRATION_OAUTH_GATEWAY_URL` unset. Single tenancy accepts direct Slack signatures without gateway authentication.
 4. Connect Slack. If already connected, reconnect to grant the assistant scopes. Enable **AI assistant in Slack** on the integration card.
-5. Invite the app to a channel and mention it in a thread, DM it, or use `/quackback`. The **Send to Quackback** message shortcut proposes feedback. The slash command responds ephemerally.
+5. Invite the app to a channel and mention it in a thread, DM it, or use `/quackback` or `/icshelpbot`. The **Send to Quackback** message shortcut proposes feedback. Both slash commands reply only to the person who invoked them.
 
 A Slack user's email must match exactly one verified Quackback member or administrator. Existing links are checked against current membership on every turn. Deleted users, bots, ambiguous emails and former members do not gain team knowledge. Custom Quackback permissions govern assistant use and approval. Manual linking and public answers for unlinked users are not included.
 

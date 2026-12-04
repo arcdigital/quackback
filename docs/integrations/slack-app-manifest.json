@@ -23,6 +23,13 @@
         "description": "Ask Quackback or capture feedback",
         "usage_hint": "what are the top requests this month?",
         "should_escape": false
+      },
+      {
+        "command": "/icshelpbot",
+        "url": "https://YOUR_WEBHOOK_HOST/api/integrations/slack/hooks/commands",
+        "description": "Ask Quackback or capture feedback",
+        "usage_hint": "what are the top requests this month?",
+        "should_escape": false
       }
     ],
     "shortcuts": [

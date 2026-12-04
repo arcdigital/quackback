@@ -437,7 +437,7 @@ export async function handleSlackHookJob(job: ClaimedJob): Promise<void> {
   const command =
     kind === 'commands' &&
     typeof payload.command === 'string' &&
-    (payload.command === '/quackback' || payload.command === '/qbdev')
+    ['/quackback', '/qbdev', '/icshelpbot'].includes(payload.command)
   const shortcut =
     kind === 'interactions' &&
     payload.type === 'message_action' &&
