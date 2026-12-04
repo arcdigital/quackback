@@ -69,9 +69,7 @@ export function useUpdateNotificationChannel() {
   return useMutation({
     mutationFn: (input: UpdateNotificationChannelInput) =>
       updateNotificationChannelFn({ data: input }),
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ['admin', 'integrations'] })
-    },
+    onSettled: () => queryClient.invalidateQueries({ queryKey: ['admin', 'integrations'] }),
   })
 }
 

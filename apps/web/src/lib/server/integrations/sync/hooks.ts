@@ -23,6 +23,8 @@ import type {
 } from '@quackback/ids'
 import type { HookJobData } from '@/lib/server/events/hook-job'
 import { getIntegration } from '../index'
+import { slackChangelogMatches } from '../channel-mappings'
+import { getEntryCategoryIds } from '@/lib/server/domains/changelog/changelog-category.service'
 import { getExecuteRows } from '@/lib/server/utils/execute-rows'
 import type { JobSqlExecutor } from '@/lib/server/jobs/job-queue'
 import { getBaseUrl } from '@/lib/server/config'
@@ -216,15 +218,22 @@ export async function executeHookSync(
       })
     : null
   const channel = (target as { channelId?: unknown } | null)?.channelId
+  const categoryIds =
+    hookType === 'slack' &&
+    event.type === 'changelog.published' &&
+    mappings.some((m) => m.filters?.changelogCategoryIds?.length)
+      ? await getEntryCategoryIds(event.data.changelog.id as ChangelogId)
+      : []
   // A workflow's chat step, or a channel mapping (the two share one delivery
   // when both name this channel), is the authority to send.
   if (
     !(authority && (await workflowChatStepAllows(authority, integration.id, channel))) &&
     !mappings.some((m) => {
       const action = m.actionConfig as Record<string, unknown> | null
-      const filters = m.filters as { boardIds?: string[] } | null
+      const filters = m.filters
       return (
         (action?.channelId || config.channelId) === channel &&
+        slackChangelogMatches(hookType, event.type, filters, categoryIds) &&
         (!filters?.boardIds?.length ||
           !isBoardScopedEvent(event.type) ||
           (!!post && filters.boardIds.includes(post.boardId)))

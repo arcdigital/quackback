@@ -8,6 +8,9 @@ import {
   boards,
   posts,
   postComments,
+  changelogEntries,
+  changelogEntryCategories,
+  changelogCategories,
   conversations,
   conversationMessages,
   integrations,
@@ -15,6 +18,8 @@ import {
   integrationSyncOperations as operations,
 } from '@/lib/server/db'
 import { encryptSecrets } from '../../encryption'
+import { writeChannelMappings } from '../../channel-mappings'
+import { integrationResolver } from '@/lib/server/events/resolvers/integration.resolver'
 import { queueHookSync } from '../hooks'
 import { runIntegrationSync } from '../worker'
 import { syncTestJob } from './job'
@@ -225,6 +230,93 @@ describe('canonical sync sources (PostgreSQL)', () => {
     await runIntegrationSync(syncTestJob(op.id))
     expect(deliver).toHaveBeenCalledTimes(1)
   })
+  it('routes by current Slack categories and rechecks them after queueing', async () => {
+    const { data, integration } = await seed()
+    const eventType = 'changelog.published'
+    const [category] = await testDb
+      .insert(changelogCategories)
+      .values({ name: 'Sensor', color: '#000000' })
+      .returning()
+    const [entry] = await testDb
+      .insert(changelogEntries)
+      .values({ title: 'Sensor release', content: 'Released', publishedAt: new Date() })
+      .returning()
+    // A legacy default row must not let an untagged entry reach this channel.
+    await testDb.insert(integrationEventMappings).values({
+      integrationId: integration.id,
+      eventType,
+      actionType: 'send_message',
+    })
+    const settings = {
+      integrationId: integration.id,
+      channelId: 'C1',
+      events: [{ eventType, enabled: true }],
+    }
+    await writeChannelMappings({
+      ...settings,
+      changelogCategoryIds: [createId('changelog_category'), category.id],
+    })
+    await writeChannelMappings({ ...settings, boardIds: [createId('board')] })
+    const event = {
+      ...data.event,
+      type: eventType,
+      data: {
+        changelog: {
+          id: entry.id,
+          title: entry.title,
+          contentPreview: entry.content,
+          contentHtml: '',
+          publishedAt: entry.publishedAt!.toISOString(),
+          linkedPostCount: 0,
+        },
+      },
+    } as const
+    const resolve = () =>
+      integrationResolver.resolve({
+        type: event.type,
+        payload: event.data,
+        entityId: entry.id,
+        entityType: 'changelog',
+        eventId: createId('event'),
+        seq: 1n,
+        actorType: 'system',
+        context: { depth: 0 },
+        schemaVersion: 1,
+        occurredAt: new Date(),
+      })
+    expect(await resolve()).toEqual([])
+    await testDb
+      .insert(changelogEntryCategories)
+      .values({ changelogEntryId: entry.id, categoryId: category.id })
+    expect(await resolve()).toMatchObject([{ target: { channelId: 'C1' } }])
+    const queue = () => queueHookSync({ ...data, event: { ...event, id: createId('event') } })
+    const matching = (await queue())!
+    await runIntegrationSync(syncTestJob(matching.id))
+    expect(deliver).toHaveBeenCalledTimes(1)
+    deliver.mockClear()
+    const queued = (await queue())!
+    await testDb
+      .delete(changelogEntryCategories)
+      .where(eq(changelogEntryCategories.changelogEntryId, entry.id))
+    await runIntegrationSync(syncTestJob(queued.id))
+    expect(deliver).not.toHaveBeenCalled()
+    const op = await testDb.query.integrationSyncOperations.findFirst({
+      where: eq(operations.id, queued.id),
+    })
+    expect(op?.state).toBe('cancelled')
+
+    await writeChannelMappings({ ...settings, events: [], changelogCategoryIds: [] })
+    const unfiltered = (await queue())!
+    await runIntegrationSync(syncTestJob(unfiltered.id))
+    expect(deliver).toHaveBeenCalledTimes(1)
+    await writeChannelMappings({ integrationId: integration.id, channelId: 'C1', remove: true })
+    expect(
+      await testDb.query.integrationEventMappings.findMany({
+        where: eq(integrationEventMappings.integrationId, integration.id),
+      })
+    ).toHaveLength(0)
+  })
+
   it('still holds back a post from a board outside the channel filter', async () => {
     const { data, author } = await seed()
     const [ideas, bugs] = await testDb

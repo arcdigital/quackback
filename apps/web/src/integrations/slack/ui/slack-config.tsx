@@ -5,6 +5,7 @@ import { ArrowPathIcon, HashtagIcon, LockClosedIcon } from '@heroicons/react/24/
 import { Label } from '@/components/ui/label'
 import { Switch } from '@/components/ui/switch'
 import { useUpdateIntegration } from '@/lib/client/mutations'
+import { changelogCategoryQueries } from '@/lib/client/queries/changelog'
 import { adminQueries } from '@/lib/client/queries/admin'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { fetchSlackChannelsFn, type SlackChannel } from '@/integrations/slack/server/functions'
@@ -111,6 +112,7 @@ export function SlackConfig({
     error: channelError,
     refresh: refreshChannels,
   } = useSlackChannels()
+  const categoriesQuery = useQuery(changelogCategoryQueries.list())
   const boardsQuery = useQuery(adminQueries.boards())
   const boards = (boardsQuery.data ?? []).map((b) => ({ id: b.id, name: b.name }))
   const [integrationEnabled, setIntegrationEnabled] = useState(enabled)
@@ -186,6 +188,7 @@ export function SlackConfig({
           channels={channels}
           notificationChannels={notificationChannels}
           boards={boards}
+          categories={categoriesQuery.data ?? []}
           loadingChannels={loadingChannels}
           channelError={channelError}
           onRefreshChannels={refreshChannels}

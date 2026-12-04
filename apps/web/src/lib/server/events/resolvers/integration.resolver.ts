@@ -4,7 +4,17 @@
  * the board filter, dedupes by (integrationType, channelId), and emits a connection reference
  * per channel. Credentials and current configuration are loaded only at dispatch.
  */
-import { db, integrations, integrationEventMappings, eq, and } from '@/lib/server/db'
+import type { ChangelogId } from '@quackback/ids'
+import { getEntryCategoryIds } from '@/lib/server/domains/changelog/changelog-category.service'
+import { slackChangelogMatches } from '@/lib/server/integrations/channel-mappings'
+import {
+  type EventMappingFilters,
+  db,
+  integrations,
+  integrationEventMappings,
+  eq,
+  and,
+} from '@/lib/server/db'
 import { cacheGet, cacheSet, CACHE_KEYS } from '@/lib/server/cache'
 import { logger } from '@/lib/server/logger'
 import { isFeaturePaused } from '@/lib/server/domains/plan-limits/plan-limits.service'
@@ -25,7 +35,7 @@ export interface CachedMapping {
   integrationId: string
   integrationConfig: unknown
   actionConfig: unknown
-  filters: unknown
+  filters: EventMappingFilters | null
 }
 
 async function loadMappings(): Promise<CachedMapping[]> {
@@ -55,7 +65,8 @@ async function loadMappings(): Promise<CachedMapping[]> {
 export function buildIntegrationTargets(
   mappings: CachedMapping[],
   eventType: string,
-  boardIds: string[]
+  boardIds: string[],
+  categoryIds: readonly string[] = []
 ): HookTarget[] {
   const targets: HookTarget[] = []
   const seen = new Set<string>()
@@ -63,7 +74,8 @@ export function buildIntegrationTargets(
   for (const m of mappings) {
     if (m.eventType !== eventType || !m.integrationId) continue
 
-    const filters = m.filters as { boardIds?: string[] } | null
+    const filters = m.filters
+    if (!slackChangelogMatches(m.integrationType, eventType, filters, categoryIds)) continue
     if (
       filters?.boardIds?.length &&
       boardIds.length > 0 &&
@@ -126,6 +138,12 @@ export const integrationResolver: SinkResolver = {
     if (relevant.length === 0) return []
     // Paused after the plan limits grace: nothing is queued for later.
     if (await isFeaturePaused('integrations')) return []
-    return buildIntegrationTargets(relevant, routedAs, boardIdsFromEvent(event))
+    const needsCategories =
+      routedAs === 'changelog.published' &&
+      relevant.some((m) => m.integrationType === 'slack' && m.filters?.changelogCategoryIds?.length)
+    const categoryIds = needsCategories
+      ? await getEntryCategoryIds(event.entityId as ChangelogId)
+      : []
+    return buildIntegrationTargets(relevant, routedAs, boardIdsFromEvent(event), categoryIds)
   },
 }
