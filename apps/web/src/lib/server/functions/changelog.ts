@@ -258,7 +258,7 @@ async function changelogReaderOf(pageLocale: string | undefined) {
  */
 export const runGetPublicChangelog = createServerOnlyFn(async function runGetPublicChangelog(
   authCtx: Awaited<ReturnType<typeof getOptionalAuth>>,
-  data: z.infer<typeof getChangelogSchema> & { locale?: string }
+  data: z.infer<typeof getChangelogSchema> & { locale?: string; categoryId?: string }
 ) {
   log.debug({ changelog_id: data.id }, 'get public changelog')
   // Anything that is not a changelog TypeID (e.g. a guessed /changelog/rss
@@ -282,7 +282,8 @@ export const runGetPublicChangelog = createServerOnlyFn(async function runGetPub
   const entry = await getPublicChangelogById(
     data.id as ChangelogId,
     actor,
-    await changelogReaderOf(data.locale)
+    await changelogReaderOf(data.locale),
+    data.categoryId
   )
 
   return {

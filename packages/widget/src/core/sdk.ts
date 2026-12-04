@@ -218,7 +218,10 @@ export function createSDK(): SDK {
   // flight is already the anonymous visitor's and is kept.
   let logoutFromSignedIn = false
   function memory(): WhatsNewMemory {
-    return (whatsNewMemory ??= createWhatsNewMemory(iframeOrigin()))
+    const categoryId = config?.changelogCategoryId
+    return (whatsNewMemory ??= createWhatsNewMemory(
+      categoryId ? `${iframeOrigin()}:${categoryId}` : iframeOrigin()
+    ))
   }
   function visitorScope(): string {
     return currentUser?.id ? `user:${currentUser.id}` : 'anon'
@@ -484,6 +487,7 @@ export function createSDK(): SDK {
       widgetUrl: `${config!.instanceUrl}/widget`,
       placement,
       defaultBoard: config!.defaultBoard,
+      changelogCategoryId: config!.changelogCategoryId,
       showCloseButton: config!.launcher === false,
       locale: config!.locale,
       onBackdropClick: () => dispatch('close'),

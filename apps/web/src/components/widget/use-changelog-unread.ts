@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useMemo, useReducer } from 'react'
+import { useContext, useCallback, useEffect, useMemo, useReducer } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useIntl } from 'react-intl'
-import { widgetChangelogListQuery } from './widget-changelog-query'
+import { WidgetChangelogCategory, widgetChangelogListQuery } from './widget-changelog-query'
 import { useWidgetAuth } from './widget-auth-provider'
 import {
   changelogBaseline,
@@ -37,13 +37,14 @@ export function useChangelogUnread(enabled: boolean): {
   more: boolean
   markSeen: (publishedAt: string) => void
 } {
+  const categoryId = useContext(WidgetChangelogCategory)
   const { sessionVersion, user, identityResolved } = useWidgetAuth()
   const { locale } = useIntl()
   // Null until the identity round trip settles: no marker is read or written
   // for a visitor the widget cannot yet tell apart, and the badge stays 0.
-  const scope = seenScope(user, identityResolved)
+  const scope = seenScope(user, identityResolved, categoryId)
   const { data, hasNextPage } = useInfiniteQuery({
-    ...widgetChangelogListQuery(sessionVersion, locale),
+    ...widgetChangelogListQuery(sessionVersion, locale, categoryId),
     enabled,
     refetchInterval: 60_000,
   })

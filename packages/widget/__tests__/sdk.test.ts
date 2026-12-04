@@ -72,6 +72,21 @@ describe('sdk', () => {
     expect(document.querySelector('iframe.quackback-widget-iframe')).not.toBeNull()
   })
 
+  it('passes the embed category to the iframe and clears it on an unfiltered re-init', () => {
+    const sdk = createSDK()
+    const categoryId = 'changelog_category_01h455vb4pex5vsknk084sn02q'
+    const frameUrl = () => new URL(document.querySelector('iframe')!.src)
+    sdk.dispatch('init', {
+      instanceUrl: ORIGIN,
+      defaultBoard: 'ideas',
+      changelogCategoryId: categoryId,
+    })
+    expect(frameUrl().searchParams.get('changelogCategoryId')).toBe(categoryId)
+    expect(frameUrl().searchParams.get('board')).toBe('ideas')
+    sdk.dispatch('init', { instanceUrl: ORIGIN })
+    expect(frameUrl().searchParams.has('changelogCategoryId')).toBe(false)
+  })
+
   it('init with { launcher: false } does not create a button', () => {
     const sdk = createSDK()
     sdk.dispatch('init', { instanceUrl: ORIGIN, launcher: false })

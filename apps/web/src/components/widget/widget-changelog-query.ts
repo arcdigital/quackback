@@ -1,3 +1,4 @@
+import { createContext } from 'react'
 import { infiniteQueryOptions, queryOptions } from '@tanstack/react-query'
 import {
   widgetListChangelogCategoriesFn,
@@ -6,10 +7,16 @@ import {
 import { getWidgetAuthHeaders } from '@/lib/client/widget-auth'
 import { INITIAL_SESSION_VERSION, widgetQueryKeys } from '@/lib/client/hooks/use-widget-vote'
 
+export const WidgetChangelogCategory = createContext<string | undefined>(undefined)
+
 const STALE_TIME_MEDIUM = 60 * 1000
 
 /** Identity-aware changelog feed for the widget (Bearer + sessionVersion). */
-export function widgetChangelogListQuery(sessionVersion: number, locale: string, categoryId?: string) {
+export function widgetChangelogListQuery(
+  sessionVersion: number,
+  locale: string,
+  categoryId?: string
+) {
   return infiniteQueryOptions({
     queryKey: categoryId
       ? [...widgetQueryKeys.changelogList.bySession(sessionVersion, locale), categoryId]

@@ -9,10 +9,12 @@
  */
 export function seenScope(
   user: { id: string } | null | undefined,
-  identityResolved: boolean
+  identityResolved: boolean,
+  categoryId?: string
 ): string | null {
   if (!identityResolved) return null
-  return user?.id ?? 'anonymous'
+  const identity = user?.id ?? 'anonymous'
+  return categoryId ? `${identity}:${categoryId}` : identity
 }
 
 /** How many people's markers of one kind a browser keeps. */

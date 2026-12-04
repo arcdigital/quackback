@@ -1,8 +1,9 @@
+import { useContext } from 'react'
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { contentPreview } from '@/lib/shared/utils/string'
 import { LocalDate } from '@/components/ui/local-date'
-import { widgetChangelogListQuery } from './widget-changelog-query'
+import { WidgetChangelogCategory, widgetChangelogListQuery } from './widget-changelog-query'
 import { useWidgetAuth } from './widget-auth-provider'
 import { contentLangProps } from '@/lib/shared/i18n'
 
@@ -24,9 +25,10 @@ interface WidgetChangelogTeaserProps {
  * they never disagree about whether content exists.
  */
 export function WidgetChangelogTeaser({ onOpenEntry, onSeeAll }: WidgetChangelogTeaserProps) {
+  const categoryId = useContext(WidgetChangelogCategory)
   const { sessionVersion } = useWidgetAuth()
   const { locale } = useIntl()
-  const { data } = useInfiniteQuery(widgetChangelogListQuery(sessionVersion, locale))
+  const { data } = useInfiniteQuery(widgetChangelogListQuery(sessionVersion, locale, categoryId))
   const latest = data?.pages[0]?.items[0]
   if (!latest) return null
 

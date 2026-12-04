@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useContext, useCallback } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { FormattedMessage, useIntl } from 'react-intl'
 import { ScrollArea } from '@/components/ui/scroll-area'
@@ -21,6 +21,7 @@ import {
   changelogLanguageName,
   changelogContentLang,
 } from '@/components/shared/changelog-language'
+import { WidgetChangelogCategory } from './widget-changelog-query'
 
 interface WidgetChangelogDetailProps {
   entryId: string
@@ -28,22 +29,20 @@ interface WidgetChangelogDetailProps {
 
 export function WidgetChangelogDetail({ entryId }: WidgetChangelogDetailProps) {
   const { isIdentified, canPortalHandoff, sessionVersion } = useWidgetAuth()
+  const categoryId = useContext(WidgetChangelogCategory)
   const sectionLinks = useSectionLinks()
   const { locale } = useIntl()
+  const baseKey = widgetQueryKeys.changelogDetail.byId(entryId, sessionVersion, locale)
+  const queryKey = categoryId ? [...baseKey, categoryId] : baseKey
   const { data: entry, isLoading } = useQuery({
-    queryKey: widgetQueryKeys.changelogDetail.byId(entryId, sessionVersion, locale),
+    queryKey,
     queryFn: () =>
       widgetGetPublicChangelogFn({
-        data: { id: entryId as ChangelogId, locale },
+        data: { id: entryId as ChangelogId, locale, categoryId },
         headers: getWidgetAuthHeaders(),
       }),
     placeholderData: (prev, prevQuery) =>
-      widgetQueryKeyEquals(
-        widgetQueryKeys.changelogDetail.byId(entryId, sessionVersion, locale),
-        prevQuery?.queryKey
-      )
-        ? prev
-        : undefined,
+      widgetQueryKeyEquals(queryKey, prevQuery?.queryKey) ? prev : undefined,
     staleTime: 30 * 1000,
   })
 
