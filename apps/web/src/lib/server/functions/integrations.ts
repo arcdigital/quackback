@@ -1,8 +1,9 @@
 import { ConflictError, NotFoundError } from '@/lib/shared/errors'
 import { createServerFn } from '@tanstack/react-start'
 import { z } from 'zod'
+import { changelogCategoryIdSchema } from '@/lib/shared/schemas/changelog'
 import { requireAuth } from './auth-helpers'
-import { db, integrations, integrationEventMappings, eq, and, sql } from '@/lib/server/db'
+import { db, integrations, integrationEventMappings, eq, sql } from '@/lib/server/db'
 import type { IntegrationId } from '@quackback/ids'
 import { PERMISSIONS } from '@/lib/shared/permissions'
 import { logger } from '@/lib/server/logger'
@@ -76,6 +77,11 @@ export const updateIntegrationFn = createServerFn({ method: 'POST' })
 
     // Batch upsert all event mappings in a single query
     if (data.eventMappings && data.eventMappings.length > 0) {
+      const channelId = (updates.config ?? integration.config)?.channelId
+      const destination =
+        integration.integrationType === 'slack' && typeof channelId === 'string'
+          ? { targetKey: channelId, actionConfig: { channelId } }
+          : {}
       await db
         .insert(integrationEventMappings)
         .values(
@@ -83,6 +89,7 @@ export const updateIntegrationFn = createServerFn({ method: 'POST' })
             integrationId,
             eventType: mapping.eventType,
             actionType: 'send_message' as const,
+            ...destination,
             enabled: mapping.enabled,
           }))
         )
@@ -184,11 +191,14 @@ export const deleteIntegrationFn = createServerFn({ method: 'POST' })
 // Notification Channel CRUD
 // ============================================
 
+const channelCategories = z.array(changelogCategoryIdSchema).max(100).nullable().optional()
+
 const addNotificationChannelSchema = z.object({
   integrationId: z.string(),
   channelId: z.string(),
   events: z.array(z.string()),
   boardIds: z.array(z.string()).optional(),
+  changelogCategoryIds: channelCategories,
 })
 
 const updateNotificationChannelSchema = z.object({
@@ -201,6 +211,7 @@ const updateNotificationChannelSchema = z.object({
     })
   ),
   boardIds: z.array(z.string()).nullable().optional(),
+  changelogCategoryIds: channelCategories,
 })
 
 const removeNotificationChannelSchema = z.object({
@@ -224,35 +235,11 @@ export const addNotificationChannelFn = createServerFn({ method: 'POST' })
     const integrationId = data.integrationId as IntegrationId
     const { validateIntegrationDestination } = await import('@/lib/server/integrations/destination')
     await validateIntegrationDestination(integrationId, { channelId: data.channelId })
-    const filters = data.boardIds?.length ? { boardIds: data.boardIds } : null
-
-    await db
-      .insert(integrationEventMappings)
-      .values(
-        data.events.map((eventType) => ({
-          integrationId,
-          eventType,
-          actionType: 'send_message' as const,
-          targetKey: data.channelId,
-          actionConfig: { channelId: data.channelId },
-          filters,
-          enabled: true,
-        }))
-      )
-      .onConflictDoUpdate({
-        target: [
-          integrationEventMappings.integrationId,
-          integrationEventMappings.eventType,
-          integrationEventMappings.actionType,
-          integrationEventMappings.targetKey,
-        ],
-        set: {
-          enabled: sql`excluded.enabled`,
-          actionConfig: sql`excluded.action_config`,
-          filters: sql`excluded.filters`,
-          updatedAt: new Date(),
-        },
-      })
+    const { writeChannelMappings } = await import('@/lib/server/integrations/channel-mappings')
+    await writeChannelMappings({
+      ...data,
+      events: data.events.map((eventType) => ({ eventType, enabled: true })),
+    })
 
     const { cacheDel, CACHE_KEYS } = await import('@/lib/server/cache')
     await cacheDel(CACHE_KEYS.INTEGRATION_MAPPINGS)
@@ -275,46 +262,8 @@ export const updateNotificationChannelFn = createServerFn({ method: 'POST' })
     const integrationId = data.integrationId as IntegrationId
     const { validateIntegrationDestination } = await import('@/lib/server/integrations/destination')
     await validateIntegrationDestination(integrationId, { channelId: data.channelId })
-    const filters = data.boardIds?.length ? { boardIds: data.boardIds } : null
-
-    // Upsert event mappings for this channel
-    await db
-      .insert(integrationEventMappings)
-      .values(
-        data.events.map((event) => ({
-          integrationId,
-          eventType: event.eventType,
-          actionType: 'send_message' as const,
-          targetKey: data.channelId,
-          actionConfig: { channelId: data.channelId },
-          filters,
-          enabled: event.enabled,
-        }))
-      )
-      .onConflictDoUpdate({
-        target: [
-          integrationEventMappings.integrationId,
-          integrationEventMappings.eventType,
-          integrationEventMappings.actionType,
-          integrationEventMappings.targetKey,
-        ],
-        set: {
-          enabled: sql`excluded.enabled`,
-          filters: sql`excluded.filters`,
-          updatedAt: new Date(),
-        },
-      })
-
-    // Also update filters on any existing mappings for this channel that weren't in the upsert
-    await db
-      .update(integrationEventMappings)
-      .set({ filters, updatedAt: new Date() })
-      .where(
-        and(
-          eq(integrationEventMappings.integrationId, integrationId),
-          eq(integrationEventMappings.targetKey, data.channelId)
-        )
-      )
+    const { writeChannelMappings } = await import('@/lib/server/integrations/channel-mappings')
+    await writeChannelMappings(data)
 
     const { cacheDel, CACHE_KEYS } = await import('@/lib/server/cache')
     await cacheDel(CACHE_KEYS.INTEGRATION_MAPPINGS)
@@ -331,16 +280,8 @@ export const removeNotificationChannelFn = createServerFn({ method: 'POST' })
     log.debug({ channel_id: data.channelId }, 'remove notification channel')
     await requireAuth({ permission: PERMISSIONS.INTEGRATION_MANAGE })
 
-    const integrationId = data.integrationId as IntegrationId
-
-    await db
-      .delete(integrationEventMappings)
-      .where(
-        and(
-          eq(integrationEventMappings.integrationId, integrationId),
-          eq(integrationEventMappings.targetKey, data.channelId)
-        )
-      )
+    const { writeChannelMappings } = await import('@/lib/server/integrations/channel-mappings')
+    await writeChannelMappings({ ...data, remove: true })
 
     const { cacheDel, CACHE_KEYS } = await import('@/lib/server/cache')
     await cacheDel(CACHE_KEYS.INTEGRATION_MAPPINGS)

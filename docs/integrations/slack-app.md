@@ -14,6 +14,10 @@ A Slack user's email must match exactly one verified Quackback member or adminis
 
 The **Approve** and **Reject** buttons check the acting member's permissions. Writes always require approval. Conversation-only controls and connector writes are unavailable on Slack in this release. Tickets created from Slack are internal back-office tickets. Feedback citations and links respect the tenant host.
 
+## Changelog notifications
+
+In **Settings → Integrations → Slack → Notification routing**, add or expand a channel and enable **Changelog published**. Under **Changelog categories**, select any labels that should go to that channel. An entry matching several selected labels goes to the channel once. **All categories** includes unlabeled entries and is the default for existing channels. Each channel has its own selection.
+
 ## Slack platform configuration
 
 The manifest uses `features.agent_view.agent_description`; the current manifest reference does not list an `enabled` field. Enable the agent experience in the Slack console and confirm the app has `assistant:write`. OAuth requests explicitly include and validate `assistant:write` alongside the other required bot scopes.

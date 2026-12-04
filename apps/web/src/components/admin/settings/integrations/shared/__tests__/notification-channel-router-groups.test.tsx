@@ -11,11 +11,13 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
 const addFn = vi.fn(async (_input: unknown): Promise<unknown> => ({ success: true }))
 
+const updateFn = vi.fn(async (_input: unknown) => ({ success: true }))
+
 vi.mock('@/lib/client/mutations', async () => {
   const { useMutation } = await import('@tanstack/react-query')
   return {
     useAddNotificationChannel: () => useMutation({ mutationFn: addFn }),
-    useUpdateNotificationChannel: () => useMutation({ mutationFn: vi.fn() }),
+    useUpdateNotificationChannel: () => useMutation({ mutationFn: updateFn }),
     useRemoveNotificationChannel: () => useMutation({ mutationFn: vi.fn() }),
   }
 })
@@ -28,6 +30,13 @@ import {
 } from '../notification-channel-router'
 
 const EVENTS: EventConfig[] = [
+  {
+    id: 'changelog.published',
+    label: 'Changelog published',
+    shortLabel: 'Published',
+    description: 'When published',
+    group: 'Changelog',
+  },
   {
     id: 'post.created',
     label: 'New post submitted',
@@ -81,6 +90,7 @@ function renderRouter(notificationChannels: NotificationChannel[] = []) {
         ]}
         notificationChannels={notificationChannels}
         boards={BOARDS}
+        categories={[{ id: 'changelog_category_sensor', name: 'Sensor' }]}
         loadingChannels={false}
         channelError={null}
         onRefreshChannels={vi.fn()}
@@ -126,6 +136,43 @@ describe('NotificationChannelRouter with grouped events', () => {
       channelId: 'c1',
       events: ['conversation.created', 'message.created'],
     })
+  })
+
+  it('saves selected changelog categories when adding a channel', async () => {
+    renderRouter()
+    const dialog = await openAddDialog()
+    expect(within(dialog).queryByRole('combobox', { name: 'Changelog categories' })).toBeNull()
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Select all Changelog' }))
+    fireEvent.click(within(dialog).getByRole('combobox', { name: 'Changelog categories' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Sensor' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add channel' }))
+    await vi.waitFor(() =>
+      expect(addFn.mock.calls[0]?.[0]).toMatchObject({
+        channelId: 'c1',
+        events: ['changelog.published'],
+        changelogCategoryIds: ['changelog_category_sensor'],
+      })
+    )
+  })
+
+  it('can clear a saved category even when its label has been deleted', async () => {
+    renderRouter([
+      {
+        ...routed('c1', ['changelog.published']),
+        changelogCategoryIds: ['changelog_category_deleted'],
+      },
+    ])
+    fireEvent.click(screen.getByText('support-alerts'))
+    const picker = screen.getByRole('combobox', { name: 'Changelog categories' })
+    expect(picker.textContent).toContain('1 category')
+    fireEvent.click(picker)
+    fireEvent.click(await screen.findByRole('option', { name: 'All categories' }))
+    await vi.waitFor(() =>
+      expect(updateFn.mock.calls[0]?.[0]).toMatchObject({
+        channelId: 'c1',
+        changelogCategoryIds: null,
+      })
+    )
   })
 
   it('shows the board filter only once a post or comment event is picked', async () => {

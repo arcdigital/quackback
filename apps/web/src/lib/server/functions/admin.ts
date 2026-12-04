@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { createServerFn } from '@tanstack/react-start'
 import { getRequestHeaders } from '@tanstack/react-start/server'
 import { type InviteId, type UserId, type PrincipalId, type SegmentId } from '@quackback/ids'
-import type { BoardId, PostTagId, RoleId, UserTagId } from '@quackback/ids'
+import type { BoardId, ChangelogCategoryId, PostTagId, RoleId, UserTagId } from '@quackback/ids'
 import { getSetupState, isOnboardingComplete as checkComplete } from '@/lib/server/db'
 import type { TiptapContent } from '@/lib/shared/schemas/posts'
 import { requireAuth } from './auth-helpers'
@@ -467,12 +467,20 @@ export const fetchIntegrationByType = createServerFn({ method: 'GET' })
         channelId: string
         events: { eventType: string; enabled: boolean }[]
         boardIds: string[] | null
+        changelogCategoryIds?: ChangelogCategoryId[]
       }
     >()
 
     const integrationConfig = (integration.config as Record<string, unknown>) || {}
 
-    for (const m of integration.eventMappings) {
+    // Read explicit Slack routes before older rows for the same destination.
+    const mappings =
+      data.type === 'slack'
+        ? [...integration.eventMappings].sort(
+            (a, b) => Number(a.targetKey === 'default') - Number(b.targetKey === 'default')
+          )
+        : integration.eventMappings
+    for (const m of mappings) {
       const targetKey = (m as { targetKey?: string }).targetKey || 'default'
       const actionConfig = (m.actionConfig as Record<string, unknown>) || {}
       const channelId = (actionConfig.channelId || integrationConfig.channelId) as
@@ -480,16 +488,22 @@ export const fetchIntegrationByType = createServerFn({ method: 'GET' })
 
       if (!channelId) continue
 
-      if (!channelMap.has(targetKey)) {
-        const filters = (m.filters as { boardIds?: string[] } | null) || null
-        channelMap.set(targetKey, {
+      const key = data.type === 'slack' ? channelId : targetKey
+      if (!channelMap.has(key)) {
+        const filters = m.filters
+        channelMap.set(key, {
           channelId,
           events: [],
           boardIds: filters?.boardIds?.length ? filters.boardIds : null,
         })
       }
 
-      channelMap.get(targetKey)!.events.push({
+      const channel = channelMap.get(key)!
+      if (data.type === 'slack' && channel.events.some((e) => e.eventType === m.eventType)) continue
+      if (data.type === 'slack' && m.eventType === 'changelog.published') {
+        channel.changelogCategoryIds = m.filters?.changelogCategoryIds
+      }
+      channel.events.push({
         eventType: m.eventType,
         enabled: m.enabled,
       })

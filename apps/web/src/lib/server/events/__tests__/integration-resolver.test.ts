@@ -51,6 +51,40 @@ describe('integration routing', () => {
     expect(buildIntegrationTargets([m], 'post.created', ['board_b'])).toHaveLength(0)
     expect(buildIntegrationTargets([m], 'post.created', ['board_a'])).toHaveLength(1)
   })
+  it('routes each Slack changelog once to channels matching any selected category', () => {
+    const eventType = 'changelog.published'
+    const selected = mapping({
+      eventType,
+      filters: { changelogCategoryIds: ['changelog_category_sensor', 'changelog_category_cloud'] },
+    })
+    const other = mapping({
+      eventType,
+      actionConfig: { channelId: 'C2' },
+      filters: { changelogCategoryIds: ['changelog_category_other'] },
+    })
+    const all = mapping({ eventType, actionConfig: { channelId: 'C3' } })
+    const discord = { ...other, integrationType: 'discord' }
+    const targets = (ids: string[]) =>
+      buildIntegrationTargets([selected, selected, other, all, discord], eventType, [], ids).map(
+        (t) => [t.type, (t.target as { channelId: string }).channelId]
+      )
+    expect(targets(['changelog_category_cloud'])).toEqual([
+      ['slack', 'C1'],
+      ['slack', 'C3'],
+      ['discord', 'C2'],
+    ])
+    expect(targets(['changelog_category_cloud', 'changelog_category_sensor'])).toEqual(
+      targets(['changelog_category_cloud'])
+    )
+    expect(targets([])).toEqual([
+      ['slack', 'C3'],
+      ['discord', 'C2'],
+    ])
+    expect(
+      buildIntegrationTargets([{ ...selected, eventType: 'post.created' }], 'post.created', [])
+    ).toHaveLength(1)
+  })
+
   it('rejects targets without a destination or a connection identity', () => {
     expect(
       buildIntegrationTargets(

@@ -1,5 +1,12 @@
 import type { InferSelectModel, InferInsertModel } from 'drizzle-orm'
-import type { BoardId, PostStatusId, PostTagId, SegmentId, TicketId } from '@quackback/ids'
+import type {
+  BoardId,
+  ChangelogCategoryId,
+  PostStatusId,
+  PostTagId,
+  SegmentId,
+  TicketId,
+} from '@quackback/ids'
 import type { boards, roadmaps, roadmapColumns, postTags } from './schema/boards'
 import type { postStatuses } from './schema/statuses'
 import type {
@@ -208,6 +215,7 @@ export interface EventMappingActionConfig {
 }
 
 export interface EventMappingFilters {
+  changelogCategoryIds?: ChangelogCategoryId[]
   boardIds?: string[]
   statusIds?: string[]
   [key: string]: string[] | string | boolean | number | undefined

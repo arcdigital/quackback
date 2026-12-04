@@ -46,6 +46,7 @@ import {
   useUpdateNotificationChannel,
   useRemoveNotificationChannel,
 } from '@/lib/client/mutations'
+import type { ChangelogCategoryId } from '@quackback/ids'
 import type { EventType } from '@/lib/server/events/types'
 import type { MonitorAlertEventType } from '@/lib/shared/status-monitor-alert'
 
@@ -64,6 +65,7 @@ export interface NotificationChannel {
   channelId: string
   events: { eventType: string; enabled: boolean }[]
   boardIds: string[] | null
+  changelogCategoryIds?: ChangelogCategoryId[]
 }
 
 export interface EventConfig {
@@ -83,6 +85,8 @@ export interface Board {
   name: string
 }
 
+type Category = { id: ChangelogCategoryId; name: string }
+
 interface NotificationChannelRouterProps<TChannel extends Channel> {
   integrationId: string
   enabled: boolean
@@ -90,6 +94,7 @@ interface NotificationChannelRouterProps<TChannel extends Channel> {
   channels: TChannel[]
   notificationChannels: NotificationChannel[]
   boards: Board[]
+  categories?: Category[]
   loadingChannels: boolean
   channelError: string | null
   onRefreshChannels: () => void
@@ -134,6 +139,7 @@ export function NotificationChannelRouter<TChannel extends Channel>(
           integrationId={props.integrationId}
           disabled={!props.enabled}
           boards={props.boards}
+          categories={props.categories}
           events={props.events}
           renderChannelIcon={props.renderChannelIcon}
           onAddChannel={props.enabled ? () => setAddDialogOpen(true) : undefined}
@@ -148,6 +154,7 @@ export function NotificationChannelRouter<TChannel extends Channel>(
         loadingChannels={props.loadingChannels}
         existingChannelIds={existingChannelIds}
         boards={props.boards}
+        categories={props.categories}
         events={props.events}
         renderChannelIcon={props.renderChannelIcon}
         onRefreshChannels={props.onRefreshChannels}
@@ -211,6 +218,7 @@ interface RoutingTableProps<TChannel extends Channel> {
   integrationId: string
   disabled: boolean
   boards: Board[]
+  categories?: Category[]
   events: EventConfig[]
   renderChannelIcon: (channel: TChannel | undefined) => ReactNode
   onAddChannel?: () => void
@@ -224,6 +232,7 @@ interface AddChannelDialogProps<TChannel extends Channel> {
   loadingChannels: boolean
   existingChannelIds: string[]
   boards: Board[]
+  categories?: Category[]
   events: EventConfig[]
   renderChannelIcon: (channel: TChannel | undefined) => ReactNode
   onRefreshChannels: () => void
@@ -350,40 +359,41 @@ function ChannelPicker<TChannel extends Channel>({
 }
 
 // ============================================
-// Board Filter (searchable multi-select)
+// Channel filters (searchable multi-select)
 // ============================================
 
-function BoardFilterCombobox({
-  boardIds,
-  boards,
-  onBoardIdsChange,
+function ChannelFilterCombobox<Id extends string>({
+  ids,
+  options,
+  onChange,
   disabled,
-  ariaLabel = 'Board filter',
+  kind,
 }: {
-  boardIds: string[] | null
-  boards: Board[]
-  onBoardIdsChange: (boardIds: string[] | null) => void
+  ids: Id[] | null
+  options: { id: Id; name: string }[]
+  onChange: (ids: Id[] | null) => void
   disabled?: boolean
-  ariaLabel?: string
+  kind: 'board' | 'category'
 }) {
   const [open, setOpen] = useState(false)
-  const isAllBoards = !boardIds?.length
-  const selectedSet = useMemo(() => new Set(boardIds ?? []), [boardIds])
+  const all = !ids?.length
+  const selectedSet = useMemo(() => new Set(ids ?? []), [ids])
 
-  const triggerLabel = useMemo(() => {
-    if (isAllBoards) return 'All boards'
-    if (boardIds!.length === 1) {
-      return boards.find((b) => b.id === boardIds![0])?.name ?? '1 board'
-    }
-    return `${boardIds!.length} boards`
-  }, [isAllBoards, boardIds, boards])
+  const plural = kind === 'board' ? 'boards' : 'categories'
+  const label = kind === 'board' ? 'Board filter' : 'Changelog categories'
+  const allLabel = `All ${plural}`
+  const triggerLabel = !ids?.length
+    ? allLabel
+    : ids.length === 1
+      ? (options.find((option) => option.id === ids[0])?.name ?? `1 ${kind}`)
+      : `${ids.length} ${plural}`
 
-  const toggleBoard = (id: string) => {
+  const toggle = (id: Id) => {
     if (selectedSet.has(id)) {
-      const next = (boardIds ?? []).filter((b) => b !== id)
-      onBoardIdsChange(next.length > 0 ? next : null)
+      const next = (ids ?? []).filter((b) => b !== id)
+      onChange(next.length > 0 ? next : null)
     } else {
-      onBoardIdsChange([...(boardIds ?? []), id])
+      onChange([...(ids ?? []), id])
     }
   }
 
@@ -394,52 +404,52 @@ function BoardFilterCombobox({
           type="button"
           variant="outline"
           role="combobox"
-          aria-label={ariaLabel}
+          aria-label={label}
           aria-expanded={open}
           disabled={disabled}
           className="w-full justify-between font-normal"
         >
-          <span className={cn('truncate', isAllBoards && 'text-muted-foreground')}>
-            {triggerLabel}
-          </span>
+          <span className={cn('truncate', all && 'text-muted-foreground')}>{triggerLabel}</span>
           <ChevronUpDownIcon className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
       <PopoverContent align="start" className="w-(--anchor-width) p-0">
         {open && (
           <Command>
-            <CommandInput placeholder="Search boards…" />
+            <CommandInput placeholder={`Search ${plural}…`} />
             <CommandList>
-              <CommandEmpty>No boards found.</CommandEmpty>
+              <CommandEmpty>No {plural} found.</CommandEmpty>
               <CommandGroup>
                 <CommandItem
-                  value="__all_boards__"
+                  disabled={disabled}
+                  value="__all__"
+                  keywords={[allLabel]}
                   onSelect={() => {
-                    onBoardIdsChange(null)
+                    onChange(null)
                     setOpen(false)
                   }}
                 >
-                  <CheckIcon
-                    className={cn('mr-2 h-4 w-4', isAllBoards ? 'opacity-100' : 'opacity-0')}
-                  />
-                  All boards
+                  <CheckIcon className={cn('mr-2 h-4 w-4', all ? 'opacity-100' : 'opacity-0')} />
+                  {allLabel}
                 </CommandItem>
               </CommandGroup>
-              {boards.length > 0 && <CommandSeparator />}
+              {options.length > 0 && <CommandSeparator />}
               <CommandGroup>
-                {boards.map((board) => (
+                {options.map((option) => (
                   <CommandItem
-                    key={board.id}
-                    value={board.name}
-                    onSelect={() => toggleBoard(board.id)}
+                    disabled={disabled}
+                    key={option.id}
+                    value={option.id}
+                    keywords={[option.name]}
+                    onSelect={() => toggle(option.id)}
                   >
                     <CheckIcon
                       className={cn(
                         'mr-2 h-4 w-4',
-                        selectedSet.has(board.id) ? 'opacity-100' : 'opacity-0'
+                        selectedSet.has(option.id) ? 'opacity-100' : 'opacity-0'
                       )}
                     />
-                    <span className="truncate">{board.name}</span>
+                    <span className="truncate">{option.name}</span>
                   </CommandItem>
                 ))}
               </CommandGroup>
@@ -463,6 +473,7 @@ function ChannelRow<TChannel extends Channel>({
   expanded,
   onToggleExpand,
   boards,
+  categories,
   hasBorder,
   events,
   renderChannelIcon,
@@ -474,6 +485,7 @@ function ChannelRow<TChannel extends Channel>({
   expanded: boolean
   onToggleExpand: () => void
   boards: Board[]
+  categories?: Category[]
   hasBorder: boolean
   events: EventConfig[]
   renderChannelIcon: (c: TChannel | undefined) => ReactNode
@@ -490,26 +502,19 @@ function ChannelRow<TChannel extends Channel>({
     updateMutation.mutate({
       integrationId,
       channelId: channel.channelId,
-      events: events.map((e) => ({
-        eventType: e.id,
-        enabled:
-          e.id === eventId
-            ? checked
-            : (channel.events.find((ev) => ev.eventType === e.id)?.enabled ?? false),
-      })),
-      boardIds: channel.boardIds,
+      events: [{ eventType: eventId, enabled: checked }],
     })
   }
 
-  const handleBoardIdsChange = (boardIds: string[] | null) => {
+  const handleFilterChange = (filter: {
+    boardIds?: string[] | null
+    changelogCategoryIds?: ChangelogCategoryId[] | null
+  }) => {
     updateMutation.mutate({
       integrationId,
       channelId: channel.channelId,
-      events: events.map((e) => ({
-        eventType: e.id,
-        enabled: channel.events.find((ev) => ev.eventType === e.id)?.enabled ?? false,
-      })),
-      boardIds,
+      events: [],
+      ...filter,
     })
   }
 
@@ -521,6 +526,9 @@ function ChannelRow<TChannel extends Channel>({
 
   const starts = groupStarts(events)
   const showBoardFilter = channel.events.some((e) => e.enabled && isBoardScopedEvent(e.eventType))
+
+  const showCategories =
+    categories && channel.events.some((e) => e.enabled && e.eventType === 'changelog.published')
 
   const handleRemove = () => {
     removeMutation.mutate(
@@ -588,15 +596,34 @@ function ChannelRow<TChannel extends Channel>({
               {showBoardFilter && (
                 <div className="space-y-1.5">
                   <Label className="text-xs text-muted-foreground">Board filter</Label>
-                  <BoardFilterCombobox
-                    boardIds={channel.boardIds}
-                    boards={boards}
-                    onBoardIdsChange={handleBoardIdsChange}
+                  <ChannelFilterCombobox
+                    kind="board"
+                    ids={channel.boardIds}
+                    options={boards}
+                    onChange={(boardIds) => handleFilterChange({ boardIds })}
                     disabled={disabled || saving}
                   />
                 </div>
               )}
-              <div className={cn(showBoardFilter && 'pt-2 border-t border-border/30')}>
+              {showCategories && (
+                <div className="space-y-1.5">
+                  <Label className="text-xs text-muted-foreground">Changelog categories</Label>
+                  <ChannelFilterCombobox
+                    kind="category"
+                    ids={channel.changelogCategoryIds ?? null}
+                    options={categories}
+                    onChange={(changelogCategoryIds) =>
+                      handleFilterChange({ changelogCategoryIds })
+                    }
+                    disabled={disabled || saving}
+                  />
+                </div>
+              )}
+              <div
+                className={cn(
+                  (showBoardFilter || showCategories) && 'pt-2 border-t border-border/30'
+                )}
+              >
                 <Button
                   variant="ghost"
                   size="sm"
@@ -655,6 +682,7 @@ function RoutingTable<TChannel extends Channel>({
   integrationId,
   disabled,
   boards,
+  categories,
   events,
   renderChannelIcon,
   onAddChannel,
@@ -723,6 +751,7 @@ function RoutingTable<TChannel extends Channel>({
               setExpandedId((prev) => (prev === nc.channelId ? null : nc.channelId))
             }
             boards={boards}
+            categories={categories}
             hasBorder={idx < notificationChannels.length - 1 || expandedId === nc.channelId}
             events={events}
             renderChannelIcon={renderChannelIcon}
@@ -757,6 +786,7 @@ function AddChannelDialog<TChannel extends Channel>({
   loadingChannels,
   existingChannelIds,
   boards,
+  categories,
   events,
   renderChannelIcon,
   onRefreshChannels,
@@ -770,6 +800,7 @@ function AddChannelDialog<TChannel extends Channel>({
     Object.fromEntries(events.map((e) => [e.id, startPicked]))
   )
   const [boardIds, setBoardIds] = useState<string[] | null>(null)
+  const [categoryIds, setCategoryIds] = useState<ChangelogCategoryId[] | null>(null)
   const resetAdd = addMutation.reset
 
   // Reset form state whenever the dialog closes (cancel, X, or save).
@@ -778,6 +809,7 @@ function AddChannelDialog<TChannel extends Channel>({
       setSelectedChannelId('')
       setSelectedEvents(Object.fromEntries(events.map((e) => [e.id, startPicked])))
       setBoardIds(null)
+      setCategoryIds(null)
       resetAdd()
     }
   }, [open, events, startPicked, resetAdd])
@@ -790,6 +822,8 @@ function AddChannelDialog<TChannel extends Channel>({
   const allEventsSelected = events.every((e) => selectedEvents[e.id])
   const noEventsSelected = events.every((e) => !selectedEvents[e.id])
   const showBoardFilter = events.some((e) => selectedEvents[e.id] && isBoardScopedEvent(e.id))
+
+  const showCategories = categories && selectedEvents['changelog.published']
 
   const handleSave = () => {
     if (!channelId) return
@@ -805,6 +839,7 @@ function AddChannelDialog<TChannel extends Channel>({
         channelId,
         events: eventsToSave,
         boardIds: (showBoardFilter && boardIds) || undefined,
+        changelogCategoryIds: (showCategories && categoryIds) || undefined,
       },
       {
         onSuccess: () => onOpenChange(false),
@@ -907,10 +942,24 @@ function AddChannelDialog<TChannel extends Channel>({
           {showBoardFilter && (
             <div className="space-y-1.5">
               <Label>Board filter</Label>
-              <BoardFilterCombobox
-                boardIds={boardIds}
-                boards={boards}
-                onBoardIdsChange={setBoardIds}
+              <ChannelFilterCombobox
+                kind="board"
+                ids={boardIds}
+                options={boards}
+                onChange={setBoardIds}
+                disabled={addMutation.isPending}
+              />
+            </div>
+          )}
+
+          {showCategories && (
+            <div className="space-y-1.5">
+              <Label>Changelog categories</Label>
+              <ChannelFilterCombobox
+                kind="category"
+                ids={categoryIds}
+                options={categories}
+                onChange={setCategoryIds}
                 disabled={addMutation.isPending}
               />
             </div>
