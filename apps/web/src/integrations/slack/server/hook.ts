@@ -195,15 +195,17 @@ async function deliverChangelog(
   details: SlackChangelogDetails,
   origins: SectionOrigins
 ): Promise<DeliveryOutcome> {
-  const { changelogPages, imageFallback } = await import('./changelog-message')
-  const { pages, url } = await changelogPages(client, entry, details, origins)
+  const { changelogPages } = await import('./changelog-message')
+  const { pages, imageFallback } = await changelogPages(client, entry, details, origins)
   let parent: string | undefined
   for (let blocks of pages) {
     let waited = false
     for (;;) {
       try {
         const text = blocks
-          .map((block) => {
+          .flatMap((block) => {
+            if (block.type === 'divider') return []
+            if (block.type === 'context') return block.elements.map((element) => element.text)
             if (block.type === 'image') return escapeSlackMrkdwn(block.alt_text)
             return block.type === 'markdown' ? block.text : block.text.text
           })
@@ -236,7 +238,7 @@ async function deliverChangelog(
           )
           blocks = blocks.map((block, index) =>
             block.type === 'image' && (!rejected.size || rejected.has(index))
-              ? imageFallback(url, block.alt_text)
+              ? imageFallback(block)
               : block
           )
           continue

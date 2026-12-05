@@ -38,7 +38,7 @@ const event: ChangelogPublishedEvent = {
     changelog: {
       id: 'cl_1',
       title: 'Launchpad v0.7.1',
-      publishedAt: date,
+      publishedAt: '2026-12-05T22:06:32.475Z',
       contentPreview: 'Old preview',
       contentHtml: '',
       linkedPostCount: 4,
@@ -86,9 +86,11 @@ describe('Slack changelog announcements', () => {
     expect(msg.channel).toBe('C1')
     expect(msg.thread_ts).toBeUndefined()
     expect(msg.blocks).toEqual([
+      { type: 'divider' },
       expect.objectContaining({
-        text: expect.objectContaining({ text: `*<${release}|Launchpad v0.7.1>* · Dec 4, 2026` }),
+        text: expect.objectContaining({ text: `📢 *<${release}|Launchpad v0.7.1>*` }),
       }),
+      { type: 'context', elements: [{ type: 'plain_text', text: 'Released December 4, 2026' }] },
       { type: 'image', alt_text: 'Launchpad v0.7.1 featured image', slack_file: { id: 'F1' } },
       { type: 'markdown', text: notes },
       { type: 'image', alt_text: 'Diagram', slack_file: { id: 'F1' } },
@@ -103,6 +105,10 @@ describe('Slack changelog announcements', () => {
         }),
       }),
     ])
+    expect(msg.text.split('\n').slice(0, 2)).toEqual([
+      `📢 *<${release}|Launchpad v0.7.1>*`,
+      'Released December 4, 2026',
+    ])
     expect(JSON.stringify(msg)).not.toMatch(/secret|api\/storage|Old preview|test-token/)
     expect(read).toHaveBeenCalledTimes(1)
     expect(upload).toHaveBeenCalledTimes(1)
@@ -116,6 +122,7 @@ describe('Slack changelog announcements', () => {
   it('keeps the notes when an image cannot be uploaded and never reads private attachments or foreign storage paths', async () => {
     upload.mockRejectedValue(new Error('missing_scope'))
     await send({
+      featuredImageUrl: '/api/storage/changelog/cover',
       markdown: [
         '![private](/api/storage/files/attachment?read=secret)',
         '![foreign](https://other.example.com/api/storage/changelog/forged)',
@@ -127,6 +134,7 @@ describe('Slack changelog announcements', () => {
     expect(read).toHaveBeenCalledTimes(1)
     expect(upload).toHaveBeenCalledTimes(1)
     const msg = postMessage.mock.calls[0][0]
+    expect(msg.text).toContain(`<${release}|View featured image>`)
     for (const alt of ['private', 'foreign', 'stored'])
       expect(msg.text).toContain(`<${release}|View image in release notes: ${alt}>`)
     expect(msg.text).toContain('`![literal](unchanged)` and &lt;!channel>')
@@ -153,8 +161,8 @@ describe('Slack changelog announcements', () => {
         )
       } else {
         expect(upload).not.toHaveBeenCalled()
-        expect(postMessage.mock.calls[0][0].blocks[1].text.text).toContain(
-          'View image in release notes'
+        expect(postMessage.mock.calls[0][0].blocks.at(-1).text.text).toBe(
+          `<${release}|View featured image>`
         )
       }
     }
@@ -171,7 +179,9 @@ describe('Slack changelog announcements', () => {
     expect(limited).toEqual(retried)
     expect(retried.thread_ts).toBe('root')
     expect(last.thread_ts).toBe('root')
-    expect(root.blocks[1].text + retried.blocks[0].text + last.blocks[0].text).toBe(markdown)
+    expect(retried.blocks).toEqual([{ type: 'markdown', text: 'b'.repeat(12000) }])
+    expect(last.blocks).toEqual([{ type: 'markdown', text: 'Last paragraph.' }])
+    expect(root.blocks.at(-1).text + retried.text + last.text).toBe(markdown)
   })
 
   it('threads overflow from feedback links at the Slack block limit', async () => {
@@ -183,28 +193,33 @@ describe('Slack changelog announcements', () => {
     await send({ linkedPosts })
     const [first, second] = postMessage.mock.calls.map(([m]) => m)
     expect(first.blocks).toHaveLength(50)
-    expect(second.blocks).toHaveLength(8)
+    expect(second.blocks).toHaveLength(10)
     expect(second.thread_ts).toBe('1.0')
     expect(second.text).toContain('Idea 55')
   })
 
   it('replaces rejected image blocks with a release link without losing the notes', async () => {
-    postMessage.mockRejectedValueOnce({
-      code: 'slack_webapi_platform_error',
-      data: {
-        error: 'invalid_blocks',
-        response_metadata: { messages: ['invalid image [json-pointer:/blocks/3/image_url]'] },
-      },
-    })
+    for (const path of ['/blocks/5/image_url', '/blocks/3/slack_file']) {
+      postMessage.mockRejectedValueOnce({
+        code: 'slack_webapi_platform_error',
+        data: {
+          error: 'invalid_blocks',
+          response_metadata: { messages: [`invalid image [json-pointer:${path}]`] },
+        },
+      })
+    }
     await send({
       featuredImageUrl: '/api/storage/changelog/cover',
       markdown: 'Before.\n\n![Picture](https://cdn.example.com/photo)\n\nAfter.',
     })
-    const [original, retry] = postMessage.mock.calls.map(([m]) => m)
-    expect(retry.blocks[1]).toEqual(original.blocks[1])
-    expect(original.blocks[3].type).toBe('image')
-    expect(retry.blocks[3].text.text).toContain(`<${release}|View image in release notes: Picture>`)
-    expect(retry.text).toContain('After.')
+    const [original, retry, delivered] = postMessage.mock.calls.map(([m]) => m)
+    expect(original.blocks[3]).toMatchObject({ type: 'image', slack_file: { id: 'F1' } })
+    expect(retry.blocks[3]).toEqual(original.blocks[3])
+    expect(original.blocks[5].type).toBe('image')
+    expect(retry.blocks[5].text.text).toContain(`<${release}|View image in release notes: Picture>`)
+    expect(delivered.blocks[3].text.text).toBe(`<${release}|View featured image>`)
+    expect(delivered.blocks[5]).toEqual(retry.blocks[5])
+    expect(delivered.text).toContain('After.')
   })
 
   it('does not replay a partial thread after an ambiguous transport failure', async () => {

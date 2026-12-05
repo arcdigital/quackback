@@ -22,16 +22,19 @@ export interface SlackChangelogDetails {
 
 type NotePart = string | { src: string; alt: string }
 type Block =
+  | { type: 'divider' }
+  | { type: 'context'; elements: { type: 'plain_text'; text: string }[] }
   | { type: 'markdown'; text: string }
   | { type: 'section'; text: { type: 'mrkdwn'; text: string; verbatim: true } }
   | { type: 'image'; alt_text: string; slack_file: { id: string } }
   | { type: 'image'; alt_text: string; image_url: string }
+type ImageBlock = Extract<Block, { type: 'image' }>
 
 const markdownParser = unified().use(remarkParse)
 const log = logger.child({ component: 'slack-changelog' })
 const MARKDOWN_LIMIT = 12_000
 const BLOCK_LIMIT = 50
-const releaseDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' })
+const releaseDate = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' })
 
 function section(text: string): Block {
   return { type: 'section', text: { type: 'mrkdwn', text, verbatim: true } }
@@ -125,10 +128,6 @@ async function uploadImage(
   return uploaded.files[0]?.files?.[0]?.id
 }
 
-export function imageFallback(url: string, alt: string) {
-  return section(link(url, `View image in release notes: ${alt.slice(0, 350)}`))
-}
-
 export async function changelogPages(
   client: WebClient,
   entry: { id: string; title: string },
@@ -136,6 +135,13 @@ export async function changelogPages(
   links: SectionOrigins
 ) {
   const url = sectionUrl('changelog', `/changelog/${entry.id}`, links)
+  function imageLink(inlineAlt?: string) {
+    const label =
+      inlineAlt === undefined
+        ? 'View featured image'
+        : `View image in release notes: ${inlineAlt.slice(0, 350)}`
+    return section(link(url, label))
+  }
   const date = releaseDate.format(new Date(details.date))
   const pages: Block[][] = [[]]
   let page = pages[0]!
@@ -163,7 +169,13 @@ export async function changelogPages(
   }
 
   const uploaded = new Map<string, string | undefined>()
-  async function addImage({ src, alt }: { src: string; alt: string }) {
+  async function imageBlock({
+    src,
+    alt,
+  }: {
+    src: string
+    alt: string
+  }): Promise<ImageBlock | undefined> {
     const altText = alt.slice(0, 2000)
     const key = storedAssetKeyFromSrc(src)
     if (key && isPublicStorageKey(key) && isTrustedInlineMediaUrl(src)) {
@@ -177,10 +189,7 @@ export async function changelogPages(
         uploaded.set(key, id)
       }
       const id = uploaded.get(key)
-      if (id) {
-        add({ type: 'image', alt_text: altText, slack_file: { id } })
-        return
-      }
+      if (id) return { type: 'image', alt_text: altText, slack_file: { id } }
     } else if (!key && URL.canParse(src)) {
       const remote = new URL(src)
       if (
@@ -189,24 +198,34 @@ export async function changelogPages(
         !remote.password &&
         remote.href.length <= 3000
       ) {
-        add({ type: 'image', alt_text: altText, image_url: remote.href })
-        return
+        return { type: 'image', alt_text: altText, image_url: remote.href }
       }
     }
-    add(imageFallback(url, altText))
   }
 
-  add(section(`*${link(url, entry.title)}* · ${date}`))
-  if (details.featuredImageUrl)
-    await addImage({ src: details.featuredImageUrl, alt: `${entry.title} featured image` })
+  add({ type: 'divider' })
+  add(section(`📢 *${link(url, entry.title)}*`))
+  add({ type: 'context', elements: [{ type: 'plain_text', text: `Released ${date}` }] })
+  let featuredImage: ImageBlock | undefined
+  if (details.featuredImageUrl) {
+    featuredImage = await imageBlock({
+      src: details.featuredImageUrl,
+      alt: `${entry.title} featured image`,
+    })
+    add(featuredImage ?? imageLink())
+  }
   for (const part of noteParts(details.markdown, url)) {
     if (typeof part === 'string') addMarkdown(part)
-    else await addImage(part)
+    else add((await imageBlock(part)) ?? imageLink(part.alt))
   }
   if (details.linkedPosts.length) {
     add(section('*Linked feedback*'))
     for (const post of details.linkedPosts)
       add(section(`• ${link(buildPostUrl(links, post.boardSlug, post.postId), post.postTitle)}`))
   }
-  return { pages, url }
+  return {
+    pages,
+    imageFallback: (block: ImageBlock) =>
+      imageLink(block === featuredImage ? undefined : block.alt_text),
+  }
 }
