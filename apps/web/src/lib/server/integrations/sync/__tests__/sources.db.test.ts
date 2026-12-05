@@ -10,6 +10,7 @@ import {
   postComments,
   changelogEntries,
   changelogEntryCategories,
+  changelogEntryPosts,
   changelogCategories,
   conversations,
   conversationMessages,
@@ -231,7 +232,7 @@ describe('canonical sync sources (PostgreSQL)', () => {
     expect(deliver).toHaveBeenCalledTimes(1)
   })
   it('routes by current Slack categories and rechecks them after queueing', async () => {
-    const { data, integration } = await seed()
+    const { data, integration, author } = await seed()
     const eventType = 'changelog.published'
     const [category] = await testDb
       .insert(changelogCategories)
@@ -239,8 +240,40 @@ describe('canonical sync sources (PostgreSQL)', () => {
       .returning()
     const [entry] = await testDb
       .insert(changelogEntries)
-      .values({ title: 'Sensor release', content: 'Released', publishedAt: new Date() })
+      .values({
+        title: 'Sensor release',
+        content: 'Full notes. '.repeat(30),
+        featuredImageUrl: '/api/storage/changelog/cover.png',
+        displayDate: new Date('2026-07-21T00:00:00Z'),
+        publishedAt: new Date(),
+      })
       .returning()
+    const [board] = await testDb
+      .insert(boards)
+      .values({ name: 'Ideas', slug: createId('board') })
+      .returning()
+    const [visible, pending] = await testDb
+      .insert(posts)
+      .values([
+        {
+          boardId: board.id,
+          principalId: author.id,
+          title: 'Shipped',
+          content: 'Idea',
+          moderationState: 'published',
+        },
+        {
+          boardId: board.id,
+          principalId: author.id,
+          title: 'Hidden',
+          content: 'Idea',
+          moderationState: 'pending',
+        },
+      ])
+      .returning()
+    await testDb
+      .insert(changelogEntryPosts)
+      .values([visible, pending].map((post) => ({ changelogEntryId: entry.id, postId: post.id })))
     // A legacy default row must not let an untagged entry reach this channel.
     await testDb.insert(integrationEventMappings).values({
       integrationId: integration.id,
@@ -293,6 +326,12 @@ describe('canonical sync sources (PostgreSQL)', () => {
     const matching = (await queue())!
     await runIntegrationSync(syncTestJob(matching.id))
     expect(deliver).toHaveBeenCalledTimes(1)
+    expect(deliver.mock.calls[0][2].slackChangelog).toMatchObject({
+      markdown: entry.content,
+      featuredImageUrl: entry.featuredImageUrl,
+      date: entry.displayDate!.toISOString(),
+      linkedPosts: [{ postId: visible.id, postTitle: visible.title, boardSlug: board.slug }],
+    })
     deliver.mockClear()
     const queued = (await queue())!
     await testDb

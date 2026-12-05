@@ -46,6 +46,7 @@
     "scopes": {
       "bot": [
         "chat:write",
+        "files:write",
         "channels:read",
         "groups:read",
         "channels:join",

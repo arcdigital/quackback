@@ -22,6 +22,7 @@ import type {
   WorkflowId,
 } from '@quackback/ids'
 import type { HookJobData } from '@/lib/server/events/hook-job'
+import type { SlackChangelogDetails } from '@/integrations/slack/server/changelog-message'
 import { getIntegration } from '../index'
 import { slackChangelogMatches } from '../channel-mappings'
 import { getEntryCategoryIds } from '@/lib/server/domains/changelog/changelog-category.service'
@@ -276,6 +277,7 @@ export async function executeHookSync(
       authorEmail: realEmail(comment.author?.user?.email) ?? undefined,
     }
   }
+  let slackChangelog: SlackChangelogDetails | undefined
   if (event.type === 'changelog.published') {
     const entry = await db.query.changelogEntries.findFirst({
       where: eq(changelogEntries.id, event.data.changelog.id as ChangelogId),
@@ -284,10 +286,21 @@ export async function executeHookSync(
       return { state: 'cancelled', errorCode: 'source_unavailable' }
     const { changelogBodyHtml } =
       await import('@/lib/server/domains/changelog/changelog-email-body')
+    const markdown = contentJsonToMarkdown(entry.contentJson, entry.content)
+    if (hookType === 'slack') {
+      const { publicChangelogLinkedPosts } =
+        await import('@/lib/server/domains/changelog/changelog.public')
+      slackChangelog = {
+        markdown,
+        featuredImageUrl: entry.featuredImageUrl,
+        date: (entry.displayDate ?? entry.publishedAt).toISOString(),
+        linkedPosts: await publicChangelogLinkedPosts(entry.id),
+      }
+    }
     event.data.changelog = {
       ...event.data.changelog,
       title: entry.title,
-      contentPreview: contentJsonToMarkdown(entry.contentJson, entry.content).slice(0, 200),
+      contentPreview: markdown.slice(0, 200),
       contentHtml: changelogBodyHtml(entry.content, entry.contentJson),
       publishedAt: entry.publishedAt.toISOString(),
     }
@@ -317,6 +330,7 @@ export async function executeHookSync(
         integrationId: integration.id,
         rootUrl: getBaseUrl(),
         links: await getSectionOrigins(),
+        ...(slackChangelog && { slackChangelog }),
       },
       { jobId: claim.operation.operationKey }
     )

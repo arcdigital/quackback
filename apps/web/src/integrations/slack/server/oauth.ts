@@ -10,7 +10,8 @@ const log = logger.child({ component: 'slack' })
 
 import { SLACK_REQUIRED_SCOPES } from '../scopes'
 export { SLACK_REQUIRED_SCOPES, missingSlackScopes } from '../scopes'
-const SLACK_SCOPES = SLACK_REQUIRED_SCOPES.join(',')
+// Image uploads are optional. Existing grants still work for the Slack assistant.
+const SLACK_SCOPES = [...SLACK_REQUIRED_SCOPES, 'files:write'].join(',')
 
 /**
  * Generate the Slack OAuth authorization URL.
