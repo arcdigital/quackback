@@ -93,6 +93,16 @@ describe('sdk', () => {
     expect(document.querySelector('button[aria-label="Open help"]')).toBeNull()
   })
 
+  it('passes a fixed feedback board to the iframe only for the configured embed', () => {
+    const sdk = createSDK()
+    const board = () =>
+      new URL(document.querySelector('iframe')!.src).searchParams.get('fixedBoard')
+    sdk.dispatch('init', { instanceUrl: ORIGIN, fixedBoard: 'launchpad' })
+    expect(board()).toBe('launchpad')
+    sdk.dispatch('init', { instanceUrl: ORIGIN, defaultBoard: 'ideas' })
+    expect(board()).toBeNull()
+  })
+
   it('a repeat init re-applies launcher: false', () => {
     stubIframe()
     const sdk = createSDK()

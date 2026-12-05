@@ -67,12 +67,16 @@ export const widgetGetVotedPostsFn = createServerFn({ method: 'GET' }).handler(
 )
 
 export const widgetFetchPublicPostDetailFn = createServerFn({ method: 'GET' })
-  .validator(fetchPublicPostDetailSchema)
+  .validator(
+    fetchPublicPostDetailSchema.extend({ boardSlug: listPublicPostsSchema.shape.boardSlug })
+  )
   .handler(async ({ data }) => {
     if (!(await widgetPortalOpen())) return null
     const { getOptionalWidgetAuth } = await import('../widget-auth')
     const { runFetchPublicPostDetail } = await import('../portal')
-    return runFetchPublicPostDetail(await getOptionalWidgetAuth(), data)
+    const post = await runFetchPublicPostDetail(await getOptionalWidgetAuth(), data)
+    if (data.boardSlug && post?.board.slug !== data.boardSlug) return null
+    return post
   })
 
 /** Links to a post's files for the widget: its cards and its viewer. Refusals are values. */

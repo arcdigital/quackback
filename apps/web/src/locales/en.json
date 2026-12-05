@@ -69,6 +69,7 @@
   "widget.home.popular.search.aria": "Search posts",
   "widget.home.popular.search.noResults": "No posts found",
   "widget.home.popular.search.noResultsHint": "Try a different search term",
+  "widget.home.boardUnavailable": "This board is unavailable.",
   "widget.home.popular.empty": "No posts yet",
   "widget.home.popular.emptyBoard": "No posts in this board yet",
   "widget.home.popular.emptyHint": "Be the first to share one!",
