@@ -1,14 +1,18 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 
 let search: { sort?: 'oldest'; status?: string } = {}
 const listOptions = vi.fn((params: unknown) => ({ queryKey: ['changelog-list', params] }))
 let pages: Array<{ items: Array<{ id: string; title: string; content: string }> }> = []
+let isLoadingError = false
+const refetch = vi.fn()
 
 vi.mock('@tanstack/react-query', () => ({
   useInfiniteQuery: () => ({
-    data: { pages },
+    data: isLoadingError ? undefined : { pages },
+    isLoadingError,
+    refetch,
     fetchNextPage: vi.fn(),
     hasNextPage: false,
     isFetchingNextPage: false,
@@ -53,6 +57,8 @@ afterEach(() => {
   cleanup()
   search = {}
   listOptions.mockClear()
+  isLoadingError = false
+  refetch.mockClear()
 })
 
 const entry = (id: string, title: string) => ({ id, title, content: '' })
@@ -84,5 +90,15 @@ describe('ChangelogList order', () => {
     renderList()
     expect(screen.getByText('No updates yet')).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Write an update' })).toBeTruthy()
+  })
+
+  it('offers to retry a failed filtered query without reporting zero matches', () => {
+    search = { status: 'draft' }
+    isLoadingError = true
+    renderList()
+    expect(screen.queryByText('No changelog entries match your filters')).toBeNull()
+    expect(screen.getByText('Could not load changelog entries')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    expect(refetch).toHaveBeenCalledOnce()
   })
 })

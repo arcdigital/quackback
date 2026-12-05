@@ -1648,6 +1648,7 @@
   "admin.changelog.list.searchPlaceholder": "Search entries…",
   "admin.changelog.list.noSearchMatch": "No changelog entries match your search",
   "admin.changelog.list.noFilterMatch": "No changelog entries match your filters",
+  "admin.changelog.list.loadError": "Could not load changelog entries",
   "admin.changelog.list.loadMore": "Load more",
   "admin.changelog.delete.title": "Delete changelog entry?",
   "admin.changelog.delete.description": "The entry will be deleted from your changelog and its feed.",

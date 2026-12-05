@@ -89,12 +89,13 @@ export async function listChangelogs(params: ListChangelogParams): Promise<Chang
     }
   }
 
-  // Fetch entries
-  const entries = await db.query.changelogEntries.findMany({
-    where: and(...conditions),
-    orderBy: [direction(changelogEntries.createdAt), direction(changelogEntries.id)],
-    limit: limit + 1, // Fetch one extra to check hasMore
-  })
+  // findMany re-aliases the category subquery's columns to the entries table.
+  const entries = await db
+    .select()
+    .from(changelogEntries)
+    .where(and(...conditions))
+    .orderBy(direction(changelogEntries.createdAt), direction(changelogEntries.id))
+    .limit(limit + 1)
 
   const hasMore = entries.length > limit
   const items = hasMore ? entries.slice(0, limit) : entries
