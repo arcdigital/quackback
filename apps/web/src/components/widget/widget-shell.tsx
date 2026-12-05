@@ -150,6 +150,7 @@ export function WidgetShell({
     enabledTabs.tickets ?? false
   )
   const tabsToShow = visibleTabsForVisitor(enabledTabs, hasTickets)
+  const hasHomeTab = tabsToShow.includes('home')
   const showTabBar = tabsToShow.length > 1 && !hideTabBar
   // Total unread across all the visitor's conversations, for the Messages tab
   // badge (only fetched when that tab is actually shown).
@@ -218,6 +219,7 @@ export function WidgetShell({
   const { user, isIdentified, hmacRequired, canPortalHandoff, closeWidget } = useWidgetAuth()
 
   const onHome = activeTab === 'home' && !onBack
+  const showTabTitle = !onBack && activeTab !== 'home'
 
   // Global Escape closes the widget — but only when nothing closer owns the
   // key. A focused field (search box, composer) gets the first press: it
@@ -311,7 +313,12 @@ export function WidgetShell({
       />
       {/* z-20, above the body's z-10: the user menu opens down from this row
           and must paint over the content below, a later sibling. */}
-      <div className="relative z-20 flex items-center justify-between gap-2 px-4 py-3 shrink-0">
+      <div
+        className={cn(
+          'relative z-20 shrink-0 items-center gap-2 px-4 py-3',
+          showTabTitle ? 'grid grid-cols-[1fr_auto_1fr]' : 'flex justify-between'
+        )}
+      >
         {/* Left: back button on detail views; workspace logo on Home. min-w-0 so
             header content (presence copy) truncates instead of pushing the
             right-zone controls. */}
@@ -335,13 +342,9 @@ export function WidgetShell({
           {headerContent}
         </div>
 
-        {/* Center: the title is absolutely centered on the header midpoint so it
-            keeps its natural width (never squeezed by the right-zone controls),
-            and only truncates via max-w if a long localized title would actually
-            reach them. Detail views (with a back button) render their own heading
-            in the body, so the title is suppressed there. */}
-        {!onBack && activeTab !== 'home' && (
-          <h2 className="pointer-events-none absolute left-1/2 max-w-[55%] -translate-x-1/2 truncate text-center text-base font-semibold text-foreground">
+        {/* Equal side tracks center the title until the controls need more room. */}
+        {showTabTitle && (
+          <h2 className="truncate text-center text-base font-semibold text-foreground">
             {activeTab === 'feedback' ? (
               <FormattedMessage id="widget.shell.heading.feedback" defaultMessage="Post feedback" />
             ) : activeTab === 'messages' ? (
@@ -357,8 +360,8 @@ export function WidgetShell({
         )}
 
         {/* Right: portal CTA, user menu, and the always-present close. */}
-        <div className="flex items-center gap-1">
-          {showPortalCta && (
+        <div className="flex items-center justify-self-end gap-1">
+          {showPortalCta && hasHomeTab && onHome && (
             <button
               type="button"
               onClick={handleGoToPortal}
@@ -372,7 +375,12 @@ export function WidgetShell({
               <ArrowTopRightOnSquareIcon className="w-3.5 h-3.5" />
             </button>
           )}
-          {user && <UserAvatarPopover user={user} />}
+          {user && (
+            <UserAvatarPopover
+              user={user}
+              onGoToPortal={showPortalCta && !hasHomeTab ? handleGoToPortal : undefined}
+            />
+          )}
           {expandControl && (
             <button
               type="button"
@@ -554,8 +562,10 @@ export function WidgetShell({
 
 function UserAvatarPopover({
   user,
+  onGoToPortal,
 }: {
   user: { name: string; email: string; avatarUrl: string | null }
+  onGoToPortal?: () => void
 }) {
   const intl = useIntl()
   const [open, setOpen] = useState(false)
@@ -577,6 +587,7 @@ function UserAvatarPopover({
       <button
         type="button"
         onClick={() => setOpen(!open)}
+        aria-expanded={open}
         className="flex h-8 w-8 items-center justify-center rounded-full hover:ring-2 hover:ring-primary/20 transition-all"
         aria-label={intl.formatMessage({
           id: 'widget.shell.aria.userMenu',
@@ -603,6 +614,19 @@ function UserAvatarPopover({
               fetchStats={() => widgetGetUserStatsFn({ headers: getWidgetAuthHeaders() })}
             />
           </div>
+          {onGoToPortal && (
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false)
+                onGoToPortal()
+              }}
+              className="flex w-full items-center gap-2 rounded-b-lg border-t border-border px-3 py-2.5 text-sm text-primary-ink hover:bg-muted"
+            >
+              <FormattedMessage id="widget.shell.aria.goToPortal" defaultMessage="Go to portal" />
+              <ArrowTopRightOnSquareIcon className="size-3.5" />
+            </button>
+          )}
         </div>
       )}
     </div>

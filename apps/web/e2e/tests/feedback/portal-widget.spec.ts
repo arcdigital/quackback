@@ -171,6 +171,47 @@ test.describe('widget feedback', () => {
       return { widget, email }
     }
 
+    test(
+      'the signed-in Portal button stays on Home and leaves the feedback heading clear',
+      { tag: ['@core', '@isolated'] },
+      async ({ page, marker }) => {
+        await withSettings(
+          {
+            widget_config: {
+              enabled: true,
+              'tabs.home': true,
+              'tabs.feedback': true,
+              'tabs.changelog': true,
+            },
+            portal_config: { 'access.visibility': 'private', 'access.widgetSignIn': true },
+          },
+          async () => {
+            const { widget } = await identifiedWidget(page, marker)
+            const portal = widget.getByRole('button', { name: 'Go to portal' })
+            await expect(portal).toBeVisible()
+            await widget.getByRole('button', { name: 'Feedback', exact: true }).click()
+            const heading = widget.getByRole('heading', { name: 'Post feedback' })
+            const avatar = widget.getByRole('button', { name: 'User menu' })
+            await expect(heading).toBeVisible()
+            await expect(portal).toHaveCount(0)
+            for (const width of [1024, 320]) {
+              await page.setViewportSize({ width, height: 720 })
+              await expect
+                .poll(async () => {
+                  const title = await heading.boundingBox()
+                  const button = await avatar.boundingBox()
+                  return title && button && title.x + title.width < button.x
+                })
+                .toBe(true)
+              expect(await heading.evaluate((el) => el.clientWidth >= el.scrollWidth)).toBe(true)
+            }
+            await widget.getByRole('button', { name: 'Home', exact: true }).click()
+            await expect(portal).toBeVisible()
+          }
+        )
+      }
+    )
+
     /** Type a post into the widget composer on `board` and submit it. */
     async function submitInWidget(widget: FrameLocator, board: TestBoard, title: string) {
       const box = widget.getByRole('textbox', { name: 'Feedback title' })

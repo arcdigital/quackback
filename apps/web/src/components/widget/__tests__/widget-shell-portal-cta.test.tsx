@@ -7,6 +7,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { IntlProvider } from 'react-intl'
+import type { ComponentProps } from 'react'
 
 const bridge = vi.hoisted(() => ({
   sendToHost: vi.fn(),
@@ -55,21 +56,26 @@ vi.mock('@/components/shared/user-stats', () => ({ UserStatsBar: () => null }))
 
 import { WidgetShell } from '../widget-shell'
 
-function clickPortal() {
+function renderShell(props: Partial<ComponentProps<typeof WidgetShell>> = {}) {
   render(
     <IntlProvider locale="en">
       <WidgetShell
         orgSlug="acme"
         activeTab="home"
         onTabChange={() => {}}
-        enabledTabs={{ feedback: true }}
+        enabledTabs={{ feedback: true, changelog: true }}
         portalAccess={{ isPrivate: true, widgetSignIn: true }}
         portalOrigin="https://portal.example"
+        {...props}
       >
         home
       </WidgetShell>
     </IntlProvider>
   )
+}
+
+function clickPortal() {
+  renderShell()
   fireEvent.click(screen.getByRole('button', { name: 'Go to portal' }))
 }
 
@@ -77,6 +83,50 @@ describe('WidgetShell portal CTA', () => {
   beforeEach(() => {
     bridge.sendToHost.mockClear()
     widgetAuth.generateOneTimeToken.mockClear()
+  })
+
+  it.each([
+    { activeTab: 'feedback' as const },
+    { activeTab: 'home' as const, onBack: vi.fn(), hideTabBar: true },
+  ])('keeps Portal off other tabs and detail views when Home is available', (props) => {
+    renderShell(props)
+    fireEvent.click(screen.getByRole('button', { name: 'User menu' }))
+    expect(screen.queryByRole('button', { name: 'Go to portal' })).toBeNull()
+  })
+
+  it.each([
+    { feedback: true },
+    { feedback: true, changelog: true, home: false },
+    { feedback: true, tickets: true },
+  ])(
+    'opens the portal from the avatar menu when the visitor has no Home tab',
+    async (enabledTabs) => {
+      bridge.canDeliverUserData.mockReturnValue(true)
+      renderShell({ activeTab: 'feedback', enabledTabs })
+      expect(screen.queryByRole('button', { name: 'Go to portal' })).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'User menu' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Go to portal' }))
+      expect(screen.getByRole('button', { name: 'User menu' })).toHaveAttribute(
+        'aria-expanded',
+        'false'
+      )
+      await waitFor(() =>
+        expect(bridge.sendToHost).toHaveBeenCalledWith({
+          type: 'quackback:navigate',
+          url: 'https://portal.example/auth/widget-handoff?ott=ott_1',
+        })
+      )
+    }
+  )
+
+  it('omits the avatar menu action when widget sign-in is disabled', () => {
+    renderShell({
+      activeTab: 'feedback',
+      enabledTabs: { feedback: true },
+      portalAccess: { isPrivate: true, widgetSignIn: false },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'User menu' }))
+    expect(screen.queryByRole('button', { name: 'Go to portal' })).toBeNull()
   })
 
   it('sends the one-time sign-in link when the host can receive it', async () => {
