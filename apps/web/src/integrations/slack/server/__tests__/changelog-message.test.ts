@@ -184,6 +184,19 @@ describe('Slack changelog announcements', () => {
     expect(root.blocks.at(-1).text + retried.text + last.text).toBe(markdown)
   })
 
+  it('keeps the release link when image extraction would exceed the Markdown budget', async () => {
+    const { MAX_PARSED_MARKDOWN_LENGTH } = await import('@/lib/shared/markdown-length')
+    await send({
+      markdown:
+        '![](https://help.example.com/api/storage/files/a?read=private-token)' +
+        'a'.repeat(MAX_PARSED_MARKDOWN_LENGTH),
+    })
+    const blocks = postMessage.mock.calls[0][0].blocks
+    expect(JSON.stringify(blocks)).toContain(release)
+    expect(JSON.stringify(blocks)).not.toContain('private-token')
+    expect(upload).not.toHaveBeenCalled()
+  })
+
   it('threads overflow from feedback links at the Slack block limit', async () => {
     const linkedPosts = Array.from({ length: 56 }, (_, i) => ({
       postId: String(i),
@@ -198,28 +211,67 @@ describe('Slack changelog announcements', () => {
     expect(second.text).toContain('Idea 55')
   })
 
-  it('replaces rejected image blocks with a release link without losing the notes', async () => {
-    for (const path of ['/blocks/5/image_url', '/blocks/3/slack_file']) {
-      postMessage.mockRejectedValueOnce({
+  it.each([true, false])(
+    'retries the same uploaded file before using its fallback (becomes ready: %s)',
+    async (ready) => {
+      const rejected = {
         code: 'slack_webapi_platform_error',
         data: {
           error: 'invalid_blocks',
-          response_metadata: { messages: [`invalid image [json-pointer:${path}]`] },
+          response_metadata: {
+            messages: [
+              '[ERROR] invalid slack file [json-pointer:/blocks/3/slack_file.id/slack_file]',
+            ],
+          },
         },
+      }
+      let attempts = 0
+      postMessage.mockImplementation(async ({ blocks }) => {
+        if (blocks[3].slack_file && (++attempts <= 2 || !ready)) throw rejected
+        return { ok: true, ts: '1.0' }
       })
+      vi.useFakeTimers()
+      try {
+        const result = send({
+          featuredImageUrl: '/api/storage/changelog/cover',
+          markdown: 'Notes.',
+        })
+        await vi.waitFor(() => expect(postMessage).toHaveBeenCalled())
+        await vi.runAllTimersAsync()
+        expect(await result).toEqual({ state: 'succeeded', result: { externalId: '1.0' } })
+        const messages = postMessage.mock.calls.map(([m]) => m)
+        expect(attempts).toBeGreaterThanOrEqual(3)
+        expect(messages.slice(0, attempts)).toEqual(Array(attempts).fill(messages[0]))
+        expect(upload).toHaveBeenCalledTimes(1)
+        const last = messages.at(-1)
+        expect(last.text).toContain('Notes.')
+        if (ready) expect(last.blocks[3].slack_file).toEqual({ id: 'F1' })
+        else expect(last.blocks[3].text.text).toBe(`<${release}|View featured image>`)
+      } finally {
+        vi.useRealTimers()
+      }
     }
+  )
+
+  it('replaces a rejected external image without removing the featured image or notes', async () => {
+    postMessage.mockRejectedValueOnce({
+      code: 'slack_webapi_platform_error',
+      data: {
+        error: 'invalid_blocks',
+        response_metadata: { messages: ['invalid image [json-pointer:/blocks/5/image_url]'] },
+      },
+    })
     await send({
       featuredImageUrl: '/api/storage/changelog/cover',
       markdown: 'Before.\n\n![Picture](https://cdn.example.com/photo)\n\nAfter.',
     })
-    const [original, retry, delivered] = postMessage.mock.calls.map(([m]) => m)
+    expect(postMessage).toHaveBeenCalledTimes(2)
+    const [original, retry] = postMessage.mock.calls.map(([m]) => m)
     expect(original.blocks[3]).toMatchObject({ type: 'image', slack_file: { id: 'F1' } })
     expect(retry.blocks[3]).toEqual(original.blocks[3])
     expect(original.blocks[5].type).toBe('image')
     expect(retry.blocks[5].text.text).toContain(`<${release}|View image in release notes: Picture>`)
-    expect(delivered.blocks[3].text.text).toBe(`<${release}|View featured image>`)
-    expect(delivered.blocks[5]).toEqual(retry.blocks[5])
-    expect(delivered.text).toContain('After.')
+    expect(retry.text).toContain('After.')
   })
 
   it('does not replay a partial thread after an ambiguous transport failure', async () => {
