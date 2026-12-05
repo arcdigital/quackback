@@ -1,5 +1,6 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
 import { useIntl } from 'react-intl'
+import { z } from 'zod'
 import { RssIcon } from '@heroicons/react/24/outline'
 import { Button } from '@/components/ui/button'
 import { PortalPageHeader } from '@/components/public/portal-page-header'
@@ -8,8 +9,10 @@ import { isProductEnabled } from '@/lib/shared/types/settings'
 import { setPublicDocumentCacheHeaders } from '@/lib/server/functions/public-cache'
 import { useSessionContext } from '@/lib/client/hooks/use-root-context'
 import { pageCanonical } from '@/lib/shared/section-links'
+import { changelogCategoryIdSchema } from '@/lib/shared/schemas/changelog'
 
 export const Route = createFileRoute('/_portal/changelog/')({
+  validateSearch: z.object({ category: changelogCategoryIdSchema.optional().catch(undefined) }),
   loader: async ({ context }) => {
     if (!isProductEnabled(context.settings?.featureFlags, 'changelog')) throw notFound()
     if (typeof window === 'undefined') await setPublicDocumentCacheHeaders()
@@ -41,6 +44,8 @@ export const Route = createFileRoute('/_portal/changelog/')({
 
 function ChangelogPage() {
   const intl = useIntl()
+  const { category } = Route.useSearch()
+  const navigate = Route.useNavigate()
   const session = useSessionContext()
   const isIdentified = !!session?.user && session.user.principalType !== 'anonymous'
 
@@ -77,7 +82,12 @@ function ChangelogPage() {
         className="animate-in fade-in duration-300 fill-mode-backwards"
         style={{ animationDelay: '100ms' }}
       >
-        <ChangelogListPublic />
+        <ChangelogListPublic
+          categoryId={category}
+          onCategoryChange={(category) =>
+            void navigate({ search: (prev) => ({ ...prev, category }), resetScroll: false })
+          }
+        />
       </div>
     </div>
   )

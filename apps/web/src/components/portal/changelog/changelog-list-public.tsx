@@ -1,4 +1,3 @@
-import { useState } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { useIntl, FormattedMessage } from 'react-intl'
 import { Button } from '@/components/ui/button'
@@ -7,13 +6,17 @@ import { EmptyState } from '@/components/shared/empty-state'
 import { cn } from '@/lib/shared/utils'
 import { publicChangelogQueries, changelogCategoryQueries } from '@/lib/client/queries/changelog'
 import { DocumentTextIcon } from '@heroicons/react/24/outline'
-import type { ChangelogCategoryId } from '@quackback/ids'
 
-export function ChangelogListPublic() {
-  const [activeCategoryId, setActiveCategoryId] = useState<ChangelogCategoryId | null>(null)
+export function ChangelogListPublic({
+  categoryId,
+  onCategoryChange,
+}: {
+  categoryId?: string
+  onCategoryChange: (categoryId?: string) => void
+}) {
   const intl = useIntl()
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } = useInfiniteQuery(
-    publicChangelogQueries.list(activeCategoryId ?? undefined)
+    publicChangelogQueries.list(categoryId)
   )
   const { data: categories = [] } = useQuery(changelogCategoryQueries.list())
 
@@ -31,14 +34,15 @@ export function ChangelogListPublic() {
 
   return (
     <div>
-      {categories.length > 0 && (
+      {(categories.length > 0 || categoryId) && (
         <div className="mb-8 flex flex-wrap items-center gap-1.5">
           <button
             type="button"
-            onClick={() => setActiveCategoryId(null)}
+            onClick={() => onCategoryChange()}
+            aria-pressed={!categoryId}
             className={cn(
               'rounded-full px-3 py-1 text-xs font-medium transition-colors',
-              activeCategoryId === null
+              !categoryId
                 ? 'bg-foreground text-background'
                 : 'bg-muted text-muted-foreground hover:bg-muted/70'
             )}
@@ -49,15 +53,16 @@ export function ChangelogListPublic() {
             <button
               key={category.id}
               type="button"
-              onClick={() => setActiveCategoryId(category.id)}
+              onClick={() => onCategoryChange(category.id)}
+              aria-pressed={categoryId === category.id}
               className={cn(
                 'rounded-full px-3 py-1 text-xs font-medium transition-colors',
-                activeCategoryId === category.id ? 'text-white' : 'hover:opacity-80'
+                categoryId === category.id ? 'text-white' : 'hover:opacity-80'
               )}
               style={{
                 backgroundColor:
-                  activeCategoryId === category.id ? category.color : category.color + '1a',
-                color: activeCategoryId === category.id ? '#fff' : category.color,
+                  categoryId === category.id ? category.color : category.color + '1a',
+                color: categoryId === category.id ? '#fff' : category.color,
               }}
             >
               {category.name}
@@ -70,7 +75,7 @@ export function ChangelogListPublic() {
         <EmptyState
           icon={DocumentTextIcon}
           title={intl.formatMessage(
-            activeCategoryId
+            categoryId
               ? {
                   id: 'portal.changelog.emptyFiltered.title',
                   defaultMessage: 'No updates in this category yet',
