@@ -148,6 +148,10 @@ export const Route = createFileRoute('/widget/')({
   loader: async ({ context, location }) => {
     const { queryClient, settings, session } = context
     const search = location.search as z.infer<typeof searchSchema>
+    // Board slugs are literal strings, including values the router parses as JSON (e.g. "123").
+    const fixedBoard =
+      new URL(location.publicHref, 'https://widget.invalid').searchParams.get('fixedBoard') ||
+      undefined
     const feedbackProductEnabled = settings?.featureFlags?.feedback ?? true
     const changelogProductEnabled = settings?.featureFlags?.changelog ?? true
 
@@ -200,7 +204,7 @@ export const Route = createFileRoute('/widget/')({
       feedbackProductEnabled
         ? queryClient.ensureQueryData(
             portalQueries.portalData({
-              boardSlug: search.board,
+              boardSlug: fixedBoard ?? search.board,
               sort: 'top',
               userId: viewerId,
             })
@@ -279,6 +283,7 @@ export const Route = createFileRoute('/widget/')({
     )
 
     return {
+      fixedBoard,
       posts: portalData.posts.items.map((p) => ({
         id: p.id,
         title: p.title,
@@ -380,12 +385,12 @@ export const Route = createFileRoute('/widget/')({
 })
 
 function WidgetRoute() {
-  const { tabs } = Route.useLoaderData()
+  const { tabs, fixedBoard } = Route.useLoaderData()
   const { changelogCategoryId } = Route.useSearch()
   if (contentSurfaceCount(tabs) === 0) return null
   return (
     <WidgetChangelogCategory.Provider value={changelogCategoryId}>
-      <WidgetPage />
+      <WidgetPage key={fixedBoard} />
     </WidgetChangelogCategory.Provider>
   )
 }
@@ -475,6 +480,7 @@ function WidgetPage() {
     replyAlerts,
     titleAlerts,
     defaultBoard,
+    fixedBoard,
     portalAccess,
     portalOrigin,
     home,
@@ -1231,6 +1237,7 @@ function WidgetPage() {
             boards={liveBoards}
             boardPermissions={livePermissions}
             defaultBoard={defaultBoard}
+            fixedBoard={fixedBoard}
             initialBoardSlug={initialBoardSlug}
             confirmedBoardSlugs={liveCapabilities?.boards.map((b) => b.slug) ?? null}
             composeRequest={composeRequest}
@@ -1248,7 +1255,7 @@ function WidgetPage() {
           focusOnMount={focusIncoming}
           fallback={<WidgetPostDetailSkeleton />}
         >
-          <WidgetPostDetail postId={selectedPostId} statuses={statuses} />
+          <WidgetPostDetail postId={selectedPostId} statuses={statuses} fixedBoard={fixedBoard} />
         </ViewTransition>
       )}
 

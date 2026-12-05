@@ -124,4 +124,22 @@ describe('WidgetPostDetail — session re-key keeps the view mounted', () => {
     expect(screen.getByTestId('skeleton')).toBeTruthy()
     expect(screen.queryByText('First title')).toBeNull()
   })
+
+  it('drops a cached post when a different board is requested for the same link', async () => {
+    const { rerender } = render(<WidgetPostDetail postId="post_1" statuses={[]} />, { wrapper })
+    await act(async () => pending[0].resolve(detail('post_1', 'First title')))
+    await screen.findByText('First title')
+
+    rerender(<WidgetPostDetail postId="post_1" statuses={[]} fixedBoard="bugs" />)
+    await waitFor(() =>
+      expect(fetchPublicPostDetail).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ postId: 'post_1', boardSlug: 'bugs' }),
+        })
+      )
+    )
+    expect(screen.queryByText('First title')).toBeNull()
+    await act(async () => pending[1].resolve(null))
+    await screen.findByText('Could not load post')
+  })
 })

@@ -482,6 +482,7 @@ export function createSDK(): SDK {
       widgetUrl: `${config!.instanceUrl}/widget`,
       placement,
       defaultBoard: config!.defaultBoard,
+      fixedBoard: config!.fixedBoard,
       changelogCategoryId: config!.changelogCategoryId,
       showCloseButton: config!.launcher === false,
       locale: config!.locale,

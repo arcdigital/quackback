@@ -30,6 +30,8 @@ export interface InitOptions {
   instanceUrl: InstanceUrl
   placement?: 'left' | 'right'
   defaultBoard?: string
+  /** Limit feedback browsing and posting to this board slug. */
+  fixedBoard?: string
   /** Limit changelog entries, launcher announcements and unread badges to this category ID. */
   changelogCategoryId?: string
   /** Set `launcher: false` to hide the default floating button and open programmatically. */
@@ -97,7 +99,7 @@ export type Identity =
  *   stored `kb_article_…` ids also resolve)
  *
  * `postId` and `articleId` win over `view` when both are set. `board` applies
- * only to `new-post` — Home filtering uses `init({ defaultBoard })` or `?board=`.
+ * only to `new-post`. An embed's `fixedBoard` takes precedence.
  *
  * The iframe handles every field on this type. A target whose surface is
  * disabled (or a board the visitor cannot see) fails closed — the panel

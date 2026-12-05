@@ -6,6 +6,7 @@ export interface PanelOptions {
   widgetUrl: string
   placement: 'left' | 'right'
   defaultBoard?: string
+  fixedBoard?: string
   changelogCategoryId?: string
   showCloseButton?: boolean
   locale?: string
@@ -37,6 +38,7 @@ export function createPanel(opts: PanelOptions): PanelHandle {
 
   const params: string[] = []
   if (opts.defaultBoard) params.push(`board=${encodeURIComponent(opts.defaultBoard)}`)
+  if (opts.fixedBoard) params.push(`fixedBoard=${encodeURIComponent(opts.fixedBoard)}`)
   if (opts.changelogCategoryId)
     params.push(`changelogCategoryId=${encodeURIComponent(opts.changelogCategoryId)}`)
   if (opts.showCloseButton) params.push('showClose=1')

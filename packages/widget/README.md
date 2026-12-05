@@ -119,7 +119,7 @@ When a teammate or the AI assistant replies and the widget is closed, a card abo
 Quackback.init({
   instanceUrl: 'https://feedback.yourcompany.com', // required
   placement: 'right' | 'left', // default 'right'
-  defaultBoard: 'bugs', // filter widget to one board
+  defaultBoard: 'bugs', // initial feedback feed filter; visitors can switch boards
   launcher: true, // false = hide default button
   locale:
     'en' |
@@ -213,7 +213,9 @@ Quackback.open({ articleId: 'article_01h...' }) // help article TypeID or slug
 
 Set `changelogCategoryId` in `init` (or `?changelogCategoryId=` on the iframe) to show only that category in the Changelog tab, Home teaser, launcher cards and unread badge. Use the category ID returned by the `list_changelog_categories` MCP tool. Existing audience restrictions still apply. Omit the option to show all visible updates.
 
-`postId` and `articleId` win over `view` if both are set. `board` on `open` only applies to `view: 'new-post'`. Home / Popular Ideas filtering uses `init({ defaultBoard })` or the iframe `?board=` param.
+Set `fixedBoard: 'bugs'` in `init` (or `?fixedBoard=bugs` on the iframe) to show a single feedback board. The feed, search, similar ideas, direct post links and new posts use that board. Its visibility and posting permissions still apply. If the visitor cannot see it, feedback is unavailable in that embed.
+
+`postId` and `articleId` win over `view` if both are set. `board` on `open` only applies to `view: 'new-post'`. Without `fixedBoard`, visitors can switch away from the initial feed filter set by `defaultBoard` or `?board=`. A fixed board takes precedence over both that filter and a board passed to `open`.
 
 Every `open` field is live. A disabled surface or an unseen board fails closed — the panel still opens, but the widget does not invent access.
 

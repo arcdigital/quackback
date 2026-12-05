@@ -99,7 +99,8 @@ export function useLoadMorePortalComments(
 export function useLoadMoreWidgetComments(
   postId: PostId,
   queryKey: QueryKey,
-  pageSize = 15
+  pageSize = 15,
+  boardSlug?: string
 ): LoadMoreState {
   const queryClient = useQueryClient()
   const [isLoading, setIsLoading] = useState(false)
@@ -113,7 +114,12 @@ export function useLoadMoreWidgetComments(
     setIsLoading(true)
     try {
       const page = (await widgetFetchPublicPostDetailFn({
-        data: { postId, commentsCursor: detail.commentsNextCursor, commentsLimit: pageSize },
+        data: {
+          postId,
+          commentsCursor: detail.commentsNextCursor,
+          commentsLimit: pageSize,
+          boardSlug,
+        },
         headers: getWidgetAuthHeaders(),
       })) as PublicPostDetailView | null
       if (!page) return
@@ -123,7 +129,7 @@ export function useLoadMoreWidgetComments(
     } finally {
       setIsLoading(false)
     }
-  }, [queryClient, postId, queryKey, pageSize])
+  }, [queryClient, postId, queryKey, pageSize, boardSlug])
 
   return { loadMore, isLoading, hasMore }
 }

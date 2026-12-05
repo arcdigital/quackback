@@ -398,6 +398,16 @@ describe('widget BFF requireWidgetAuth endpoints', () => {
 })
 
 describe('widget BFF getOptionalWidgetAuth endpoints', () => {
+  it('opens a direct post link only within the fixed board, including subsequent comment pages', async () => {
+    const post = { board: { slug: 'ideas' } }
+    hoisted.run.fetchPublicPostDetail.mockResolvedValue(post)
+    const open = (boardSlug: string, commentsCursor?: string) =>
+      widgetFetchPublicPostDetailFn({ data: { postId: 'post_1', boardSlug, commentsCursor } })
+    expect(await open('ideas')).toEqual(post)
+    expect(await open('bugs')).toBeNull()
+    expect(await open('bugs', 'next')).toBeNull()
+  })
+
   const optional: { name: string; call: () => Promise<unknown> }[] = [
     {
       name: 'widgetListPublicPostsFn',

@@ -34,7 +34,7 @@ function makeQueryClient() {
   }
 }
 
-async function runLoader(queryClient: ReturnType<typeof makeQueryClient>) {
+async function runLoader(queryClient: ReturnType<typeof makeQueryClient>, query = '') {
   const loader = Route.options.loader
   if (typeof loader !== 'function') throw new Error('expected a loader function')
   await loader({
@@ -43,7 +43,10 @@ async function runLoader(queryClient: ReturnType<typeof makeQueryClient>) {
       settings: { publicWidgetConfig: { home: { showTeamAvatars: false } } },
       session: { user: { id: 'user_1' } },
     },
-    location: { search: {} },
+    location: {
+      search: Object.fromEntries(new URLSearchParams(query)),
+      publicHref: '/widget' + query,
+    },
   } as never)
 }
 
@@ -85,6 +88,19 @@ describe('widget Home loader: visitor-specific seed', () => {
     expect(seededVotes(queryClient, INITIAL_SESSION_VERSION + 1)).toEqual(new Set(['post_1']))
     expect(seededVotes(queryClient, INITIAL_SESSION_VERSION)).toBeUndefined()
   })
+
+  it.each(['launchpad', '1e2'])(
+    'seeds fixed board %s even with a different default',
+    async (slug) => {
+      const queryClient = makeQueryClient()
+      await runLoader(queryClient, `?fixedBoard=${slug}&board=ideas`)
+      expect(queryClient.ensureQueryData).toHaveBeenCalledWith(
+        expect.objectContaining({
+          queryKey: expect.arrayContaining(['portal', 'data', slug]),
+        })
+      )
+    }
+  )
 
   it('settles the decision before any seed read starts', async () => {
     reuse.value = false

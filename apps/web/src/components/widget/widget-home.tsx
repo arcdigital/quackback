@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react'
-import { useIntl } from 'react-intl'
+import { FormattedMessage, useIntl } from 'react-intl'
 import { PencilIcon } from '@heroicons/react/24/solid'
 import type { WidgetHomeProps } from './widget-home-animated'
 
@@ -43,9 +43,25 @@ function WidgetHomeFallback() {
 }
 
 export function WidgetHome(props: WidgetHomeProps) {
+  const board = props.fixedBoard ? props.boards.find((b) => b.slug === props.fixedBoard) : undefined
+  if (props.fixedBoard && !board) {
+    return (
+      <p className="p-4 text-center text-sm text-muted-foreground" role="status">
+        <FormattedMessage
+          id="widget.home.boardUnavailable"
+          defaultMessage="This board is unavailable."
+        />
+      </p>
+    )
+  }
   return (
     <Suspense fallback={<WidgetHomeFallback />}>
-      <WidgetHomeAnimated {...props} />
+      <WidgetHomeAnimated
+        key={board?.id}
+        {...props}
+        boards={board ? [board] : props.boards}
+        initialBoardSlug={props.fixedBoard ?? props.initialBoardSlug}
+      />
     </Suspense>
   )
 }

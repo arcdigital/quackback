@@ -34,7 +34,8 @@ export const widgetQueryKeys = {
   },
   postDetail: {
     all: ['widget', 'post'] as const,
-    byId: (postId: string, version: number) => ['widget', 'post', postId, version] as const,
+    byId: (postId: string, version: number, boardSlug?: string) =>
+      ['widget', 'post', postId, boardSlug ?? null, version] as const,
   },
   articleDetail: {
     all: ['widget', 'article'] as const,
@@ -57,11 +58,11 @@ export const widgetQueryKeys = {
   },
   popularPosts: {
     list: (boardSlug: string | null, version: number) =>
-      ['widget', 'posts', 'popular', 'top', boardSlug ?? 'all', version] as const,
+      ['widget', 'posts', 'popular', 'top', boardSlug, version] as const,
   },
   popularSearch: {
     query: (q: string, boardSlug: string | null, version: number) =>
-      ['widget', 'search', 'popular', q, boardSlug ?? 'all', version] as const,
+      ['widget', 'search', 'popular', q, boardSlug, version] as const,
   },
   helpCategories: {
     bySession: (version: number, locale: string) =>

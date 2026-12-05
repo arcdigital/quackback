@@ -34,10 +34,11 @@ interface StatusInfo {
 
 interface WidgetPostDetailProps {
   postId: string
+  fixedBoard?: string
   statuses: StatusInfo[]
 }
 
-export function WidgetPostDetail({ postId, statuses }: WidgetPostDetailProps) {
+export function WidgetPostDetail({ postId, statuses, fixedBoard }: WidgetPostDetailProps) {
   const intl = useIntl()
   const { upload: uploadMedia } = useWidgetMediaUpload()
   const {
@@ -54,7 +55,7 @@ export function WidgetPostDetail({ postId, statuses }: WidgetPostDetailProps) {
   // Widget-specific post detail query that injects Bearer headers so the server
   // can resolve principalId for reaction hasReacted highlights.
   // Re-keyed on sessionVersion so it refetches after identify.
-  const detailKey = widgetQueryKeys.postDetail.byId(postId, sessionVersion)
+  const detailKey = widgetQueryKeys.postDetail.byId(postId, sessionVersion, fixedBoard)
   const {
     data: post,
     isLoading,
@@ -65,7 +66,7 @@ export function WidgetPostDetail({ postId, statuses }: WidgetPostDetailProps) {
       const result = await widgetFetchPublicPostDetailFn({
         // Smaller first page for the constrained widget viewport; further roots
         // load via "show more".
-        data: { postId, commentsLimit: WIDGET_COMMENT_PAGE_SIZE },
+        data: { postId, commentsLimit: WIDGET_COMMENT_PAGE_SIZE, boardSlug: fixedBoard },
         headers: getWidgetAuthHeaders(),
       })
       if (!result) throw new Error('Post not found')
@@ -78,9 +79,7 @@ export function WidgetPostDetail({ postId, statuses }: WidgetPostDetailProps) {
     // here would tear them down. Only for the same post: switching posts
     // still shows the skeleton rather than the previous post.
     placeholderData: (prev, prevQuery) =>
-      widgetQueryKeyPrefixEquals([...widgetQueryKeys.postDetail.all, postId], prevQuery?.queryKey)
-        ? prev
-        : undefined,
+      widgetQueryKeyPrefixEquals(detailKey.slice(0, -1), prevQuery?.queryKey) ? prev : undefined,
     staleTime: 30 * 1000,
   })
 
@@ -89,7 +88,7 @@ export function WidgetPostDetail({ postId, statuses }: WidgetPostDetailProps) {
     loadMore: loadMoreComments,
     isLoading: isLoadingMoreComments,
     hasMore: hasMoreComments,
-  } = useLoadMoreWidgetComments(postId as PostId, detailKey, WIDGET_COMMENT_PAGE_SIZE)
+  } = useLoadMoreWidgetComments(postId as PostId, detailKey, WIDGET_COMMENT_PAGE_SIZE, fixedBoard)
 
   const status = post?.statusId ? (statuses.find((s) => s.id === post.statusId) ?? null) : null
 

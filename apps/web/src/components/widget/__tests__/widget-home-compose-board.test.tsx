@@ -52,6 +52,8 @@ vi.mock('@/lib/server/functions/widget/posts', () => ({
 }))
 
 import { WidgetHomeAnimated } from '../widget-home-animated'
+import { WidgetHome } from '../widget-home'
+import { widgetListPublicPostsFn } from '@/lib/server/functions/widget/posts'
 
 const ideas = { id: 'board_ideas', name: 'Feature Requests', slug: 'feature-requests-1' }
 const bugs = { id: 'board_bugs', name: 'Bug Reports', slug: 'bug-reports' }
@@ -121,6 +123,75 @@ describe('widget compose board', () => {
     expect(await screen.findByRole('combobox')).toHaveValue(ideas.id)
     expect(screen.getByRole('option', { name: 'Feature Requests' })).toBeTruthy()
     expect(screen.getByRole('button', { name: 'Post' })).toBeEnabled()
+  })
+
+  it('keeps the feed, both searches and host-prefilled submission on the fixed board', async () => {
+    render(
+      <WidgetHome
+        initialPosts={[]}
+        statuses={[]}
+        boards={[ideas, bugs]}
+        boardPermissions={{ ...allow(ideas.id), ...allow(bugs.id) }}
+        fixedBoard={ideas.slug}
+        defaultBoard={bugs.slug}
+        initialBoardSlug={bugs.slug}
+        composeRequest={{ nonce: 1, boardSlug: bugs.slug, title: 'Scoped feedback' }}
+      />,
+      { wrapper }
+    )
+    await screen.findByText(ideas.name)
+    expect(screen.queryByRole('combobox')).toBeNull()
+    expect(screen.queryByText(bugs.name)).toBeNull()
+    expect(screen.queryByRole('button', { name: 'All' })).toBeNull()
+    expect(widgetListPublicPostsFn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ boardSlug: ideas.slug }),
+      })
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Search posts' }))
+    fireEvent.change(screen.getByRole('textbox', { name: 'Search popular posts' }), {
+      target: { value: 'Scoped feedback' },
+    })
+    await waitFor(() => {
+      const urls = vi
+        .mocked(fetch)
+        .mock.calls.map(([url]) => new URL(String(url), 'https://widget.test'))
+      const searches = urls.filter((url) => url.searchParams.get('q') === 'Scoped feedback')
+      expect(searches.map((url) => url.searchParams.get('limit')).sort()).toEqual(['20', '5'])
+      expect(searches.every((url) => url.searchParams.get('board') === ideas.slug)).toBe(true)
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Post' }))
+    await waitFor(() =>
+      expect(createPost).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({ boardId: ideas.id }),
+        })
+      )
+    )
+  })
+
+  it('shows feedback only while the fixed board is visible to the current visitor', async () => {
+    const props = {
+      initialPosts: [],
+      statuses: [],
+      fixedBoard: bugs.slug,
+      defaultBoard: ideas.slug,
+    }
+    const view = render(<WidgetHome {...props} boards={[ideas]} />, { wrapper })
+    expect(screen.getByText('This board is unavailable.')).toBeTruthy()
+    expect(screen.queryByRole('textbox', { name: 'Feedback title' })).toBeNull()
+    auth.sessionVersion++
+    view.rerender(
+      <WidgetHome {...props} boards={[bugs, ideas]} boardPermissions={allow(ideas.id)} />
+    )
+    await screen.findByRole('button', { name: 'Search posts' })
+    typeTitle('Permission test')
+    expect(screen.getByText(bugs.name)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Post' })).toBeDisabled()
+    auth.sessionVersion++
+    view.rerender(<WidgetHome {...props} boards={[ideas]} />)
+    expect(screen.getByText('This board is unavailable.')).toBeTruthy()
+    expect(screen.queryByRole('textbox', { name: 'Feedback title' })).toBeNull()
   })
 
   it('adopts the single board after identify and posts to it without a manual pick', async () => {

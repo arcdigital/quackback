@@ -35,6 +35,7 @@ describe('widgetQueryKeys', () => {
         'widget',
         'post',
         'post_123',
+        null,
         0,
       ])
     })
@@ -160,7 +161,7 @@ describe('widgetQueryKeys', () => {
         'posts',
         'popular',
         'top',
-        'all',
+        null,
         0,
       ])
       expect(widgetQueryKeys.popularPosts.list('bugs', 1)).toEqual([

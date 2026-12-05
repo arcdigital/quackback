@@ -43,11 +43,15 @@ export const widgetGetVotedPostsFn = createServerFn({ method: 'GET' }).handler(
 )
 
 export const widgetFetchPublicPostDetailFn = createServerFn({ method: 'GET' })
-  .validator(fetchPublicPostDetailSchema)
+  .validator(
+    fetchPublicPostDetailSchema.extend({ boardSlug: listPublicPostsSchema.shape.boardSlug })
+  )
   .handler(async ({ data }) => {
     const { getOptionalWidgetAuth } = await import('../widget-auth')
     const { runFetchPublicPostDetail } = await import('../portal')
-    return runFetchPublicPostDetail(await getOptionalWidgetAuth(), data)
+    const post = await runFetchPublicPostDetail(await getOptionalWidgetAuth(), data)
+    if (data.boardSlug && post?.board.slug !== data.boardSlug) return null
+    return post
   })
 
 export const widgetFetchBoardCapabilitiesFn = createServerFn({ method: 'GET' }).handler(

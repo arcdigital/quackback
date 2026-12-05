@@ -109,6 +109,7 @@ export interface WidgetHomeProps {
    */
   boardPermissions?: Record<string, BoardPermission>
   defaultBoard?: string
+  fixedBoard?: string
   /** SDK `?board=` / `defaultBoard` — seed the Popular Ideas filter. */
   initialBoardSlug?: string
   /**
@@ -413,6 +414,7 @@ function TitleInput({
  */
 function SimilarIdeas({
   title,
+  fixedBoard,
   sessionVersion,
   statusMap,
   rowCanVote,
@@ -423,6 +425,7 @@ function SimilarIdeas({
   onPostSelect,
 }: {
   title: TitleStore
+  fixedBoard?: string
   sessionVersion: number
   statusMap: Map<string, StatusInfo>
   rowCanVote: (boardId: string | undefined) => boolean
@@ -445,7 +448,8 @@ function SimilarIdeas({
       setIsSimilarSearching(false)
       return
     }
-    const cached = similarSearchCacheGet(sessionVersion, q)
+    const cacheKey = JSON.stringify([fixedBoard, q])
+    const cached = similarSearchCacheGet(sessionVersion, cacheKey)
     if (cached) {
       setSimilarPostResults(cached)
       setIsSimilarSearching(false)
@@ -458,6 +462,7 @@ function SimilarIdeas({
     similarDebounceRef.current = setTimeout(async () => {
       try {
         const params = new URLSearchParams({ q, limit: '5' })
+        if (fixedBoard) params.set('board', fixedBoard)
         const res = await fetch(`/api/widget/search?${params}`, {
           signal: controller.signal,
           headers: getWidgetAuthHeaders(),
@@ -468,7 +473,7 @@ function SimilarIdeas({
         }
         const json = await res.json()
         const result: SearchResult = { posts: json.data?.posts ?? [] }
-        similarSearchCacheSet(sessionVersion, q, result)
+        similarSearchCacheSet(sessionVersion, cacheKey, result)
         setSimilarPostResults(result)
       } catch (err) {
         if (err instanceof Error && err.name === 'AbortError') return
@@ -481,7 +486,7 @@ function SimilarIdeas({
       if (similarDebounceRef.current) clearTimeout(similarDebounceRef.current)
       controller.abort()
     }
-  }, [value, sessionVersion])
+  }, [value, sessionVersion, fixedBoard])
 
   return (
     <HeightPresence
@@ -524,6 +529,7 @@ export function WidgetHomeAnimated({
   boards,
   boardPermissions,
   defaultBoard,
+  fixedBoard,
   initialBoardSlug,
   confirmedBoardSlugs,
   composeRequest,
@@ -1004,15 +1010,19 @@ export function WidgetHomeAnimated({
                     defaultMessage="Posting to"
                   />
                 </span>
-                <BoardSelectBoundary fallback={boardPlaceholder}>
-                  <Suspense fallback={boardPlaceholder}>
-                    <WidgetBoardSelect
-                      boards={boards}
-                      value={selectedBoardId}
-                      onValueChange={handleComposeBoardChange}
-                    />
-                  </Suspense>
-                </BoardSelectBoundary>
+                {fixedBoard ? (
+                  boardPlaceholder
+                ) : (
+                  <BoardSelectBoundary fallback={boardPlaceholder}>
+                    <Suspense fallback={boardPlaceholder}>
+                      <WidgetBoardSelect
+                        boards={boards}
+                        value={selectedBoardId}
+                        onValueChange={handleComposeBoardChange}
+                      />
+                    </Suspense>
+                  </BoardSelectBoundary>
+                )}
               </div>
             </HeightPresence>
 
@@ -1035,7 +1045,7 @@ export function WidgetHomeAnimated({
                   if (!val && expanded && !detailsRef.current?.html().trim()) setExpanded(false)
                 }}
                 onFocus={() => {
-                  preloadBoardSelect()
+                  if (!fixedBoard) preloadBoardSelect()
                   if (title.get() && !expanded) setExpanded(true)
                 }}
               />
@@ -1077,7 +1087,9 @@ export function WidgetHomeAnimated({
               <WidgetBoardFields answers={fieldAnswers} />
 
               <SimilarIdeas
+                key={sessionVersion}
                 title={title}
+                fixedBoard={fixedBoard}
                 sessionVersion={sessionVersion}
                 statusMap={statusMap}
                 rowCanVote={rowCanVote}
