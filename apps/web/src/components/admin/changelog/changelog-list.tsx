@@ -116,7 +116,15 @@ export function ChangelogList() {
     onChange: (search) => setFilters({ search }),
   })
 
-  const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading } = useInfiniteQuery(
+  const {
+    data,
+    fetchNextPage,
+    hasNextPage,
+    isFetchingNextPage,
+    isLoading,
+    isLoadingError,
+    refetch,
+  } = useInfiniteQuery(
     changelogQueries.list({
       status: filters.status,
       sort: filters.sort,
@@ -250,6 +258,23 @@ export function ChangelogList() {
           {/* List */}
           {isLoading ? (
             <ChangelogSkeleton />
+          ) : isLoadingError ? (
+            <EmptyState
+              icon={DocumentTextIcon}
+              title={intl.formatMessage({
+                id: 'admin.shell.notifications.error.title',
+                defaultMessage: 'Failed to load',
+              })}
+              action={
+                <Button variant="outline" size="sm" onClick={() => void refetch()}>
+                  <FormattedMessage
+                    id="admin.shell.notifications.error.retry"
+                    defaultMessage="Retry"
+                  />
+                </Button>
+              }
+              className="h-48"
+            />
           ) : entries.length === 0 ? (
             <EmptyState
               icon={DocumentTextIcon}

@@ -5,7 +5,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach, afterAll } from 'vitest'
 import { createId, type ChangelogId } from '@quackback/ids'
 import { createDbTestFixture, testDb } from '@/lib/server/__tests__/db-test-fixture'
-import { changelogEntries } from '@/lib/server/db'
+import {
+  changelogCategories,
+  changelogEntries,
+  changelogEntryCategories,
+  eq,
+} from '@/lib/server/db'
 
 vi.mock('@/lib/server/db', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/server/db')>()),
@@ -56,6 +61,31 @@ describe.skipIf(!fixture.available)('listChangelogs sort (real DB, rolled back)'
   beforeEach(fixture.begin)
   afterEach(fixture.rollback)
   afterAll(fixture.close)
+
+  it('returns only entries assigned to the selected admin category', async () => {
+    const [draft, published] = await seed(3)
+    const categoryId = createId('changelog_category')
+    await testDb
+      .insert(changelogCategories)
+      .values({ id: categoryId, name: categoryId, color: '#000000' })
+    await testDb
+      .update(changelogEntries)
+      .set({ publishedAt: new Date(0) })
+      .where(eq(changelogEntries.id, published))
+    await testDb.insert(changelogEntryCategories).values([
+      { changelogEntryId: draft, categoryId },
+      { changelogEntryId: published, categoryId },
+    ])
+
+    const byStatus = await listChangelogs({ status: 'published' })
+    expect(byStatus.items.map((entry) => entry.id)).toContain(published)
+    const first = await listChangelogs({ categoryId, limit: 1 })
+    expect(first.items.map((entry) => entry.id)).toEqual([published])
+    const next = await listChangelogs({ categoryId, cursor: first.nextCursor!, limit: 1 })
+    expect(next.items.map((entry) => entry.id)).toEqual([draft])
+    const drafts = await listChangelogs({ categoryId, status: 'draft' })
+    expect(drafts.items.map((entry) => entry.id)).toEqual([draft])
+  })
 
   it('walks newest first across page boundaries by default', async () => {
     const ids = await seed(5)
