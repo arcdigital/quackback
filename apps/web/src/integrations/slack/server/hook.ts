@@ -4,11 +4,16 @@
  */
 
 import type { WebClient } from '@slack/web-api'
+import type { SlackChangelogDetails } from './changelog-message'
 import { slackClient } from '@/integrations/slack/server/client'
 import { recordDeliveryOutcome } from '@/lib/server/integrations/sync/transport'
 import type { IntegrationHook, DeliveryOutcome } from '@/lib/server/integrations/sync/outcomes'
 import type { EventData } from '@/lib/server/events/types'
-import { buildSlackMessage, buildSlackMonitorAlert } from '@/integrations/slack/server/message'
+import {
+  buildSlackMessage,
+  buildSlackMonitorAlert,
+  escapeSlackMrkdwn,
+} from '@/integrations/slack/server/message'
 import { logger } from '@/lib/server/logger'
 import { hookLinks } from '@/lib/server/integrations/message-utils'
 import { statusNoticeFor } from '@/lib/server/integrations/chat-status-notice'
@@ -37,6 +42,7 @@ export interface SlackConfig {
   /** Portal base URL for constructing post links */
   rootUrl: string
   links?: SectionOrigins
+  slackChangelog?: SlackChangelogDetails
   integrationId: string
 }
 
@@ -182,6 +188,76 @@ async function deliverMonitorAlert(
   }
 }
 
+async function deliverChangelog(
+  client: WebClient,
+  channelId: string,
+  entry: { id: string; title: string },
+  details: SlackChangelogDetails,
+  origins: SectionOrigins
+): Promise<DeliveryOutcome> {
+  const { changelogPages, imageFallback } = await import('./changelog-message')
+  const { pages, url } = await changelogPages(client, entry, details, origins)
+  let parent: string | undefined
+  for (let blocks of pages) {
+    let waited = false
+    for (;;) {
+      try {
+        const text = blocks
+          .map((block) => {
+            if (block.type === 'image') return escapeSlackMrkdwn(block.alt_text)
+            return block.type === 'markdown' ? block.text : block.text.text
+          })
+          .join('\n')
+          .slice(0, 40_000)
+        const posted = await postMessage(client, channelId, {
+          text,
+          blocks,
+          ...(parent && { thread_ts: parent }),
+        })
+        if (!posted.ok || !posted.ts) return { state: 'uncertain', errorCode: 'outcome_unknown' }
+        // A later reply failure must never cause the parent to be posted again.
+        recordDeliveryOutcome({ state: 'succeeded' })
+        parent ??= posted.ts
+        break
+      } catch (error) {
+        if (
+          getSlackErrorCode(error) === 'invalid_blocks' &&
+          blocks.some((b) => b.type === 'image')
+        ) {
+          // Slack can reject the whole page for a single unreadable image.
+          const diagnostics =
+            (error as { data?: { response_metadata?: { messages?: string[] } } }).data
+              ?.response_metadata?.messages ?? []
+          const rejected = new Set(
+            diagnostics.flatMap((message) => {
+              const index = Number(message.match(/\/blocks\/(\d+)\b/)?.[1])
+              return blocks[index]?.type === 'image' ? [index] : []
+            })
+          )
+          blocks = blocks.map((block, index) =>
+            block.type === 'image' && (!rejected.size || rejected.has(index))
+              ? imageFallback(url, block.alt_text)
+              : block
+          )
+          continue
+        }
+        const outcome = slackDeliveryError(error)
+        if (
+          !parent ||
+          waited ||
+          outcome.state !== 'retry_wait' ||
+          outcome.retryAfterMs === undefined ||
+          outcome.retryAfterMs > 60_000
+        )
+          throw error
+        waited = true
+        await new Promise((resolve) => setTimeout(resolve, outcome.retryAfterMs))
+      }
+    }
+  }
+  return { state: 'succeeded', result: { externalId: parent } }
+}
+
 export const slackHook: IntegrationHook = {
   async run(event: EventData, target: unknown, config: unknown): Promise<DeliveryOutcome> {
     const { channelId } = target as SlackTarget
@@ -196,38 +272,27 @@ export const slackHook: IntegrationHook = {
 
     log.debug({ event_type: event.type, channel_id: channelId }, 'processing hook event')
 
-    // A monitor event is a team alert, for a channel chosen for it.
-    if (isMonitorAlertEvent(event.type)) {
-      const alert = await monitorAlertFor(event)
-      if (!alert) return { state: 'succeeded' }
-      const client = slackClient(accessToken, {
-        retryConfig: { retries: 0 },
-        timeout: 20_000,
-        rejectRateLimitedCalls: true,
-      })
-      try {
-        return await deliverMonitorAlert(client, { integrationId, channelId }, alert, rootUrl)
-      } catch (error) {
-        log.error({ err: error, error_code: getSlackErrorCode(error) }, 'hook delivery failed')
-        return slackDeliveryError(error)
-      }
-    }
-
-    // A status event posts only what the public status page shows.
-    const status = await statusNoticeFor(event)
-    const message = buildSlackMessage(event, hookLinks({ rootUrl, links }), status)
-    if (!message) {
-      log.debug({ event_type: event.type }, 'event produces no slack message, skipping')
-      return { state: 'succeeded' }
-    }
-
     const client = slackClient(accessToken, {
       retryConfig: { retries: 0 },
       timeout: 20_000,
       rejectRateLimitedCalls: true,
     })
-
     try {
+      if (isMonitorAlertEvent(event.type)) {
+        const alert = await monitorAlertFor(event)
+        return alert
+          ? await deliverMonitorAlert(client, { integrationId, channelId }, alert, rootUrl)
+          : { state: 'succeeded' }
+      }
+      const origins = hookLinks({ rootUrl, links })
+      if (event.type === 'changelog.published') {
+        const details = (config as SlackConfig).slackChangelog
+        if (!details) return { state: 'failed', errorCode: 'provider_failed' }
+        return await deliverChangelog(client, channelId, event.data.changelog, details, origins)
+      }
+      const status = await statusNoticeFor(event)
+      const message = buildSlackMessage(event, origins, status)
+      if (!message) return { state: 'succeeded' }
       const result = await postMessage(client, channelId, message)
 
       if (result.ok) {

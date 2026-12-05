@@ -18,6 +18,8 @@ The **Approve** and **Reject** buttons check the acting member's permissions. Wr
 
 In **Settings → Integrations → Slack → Notification routing**, add or expand a channel and enable **Changelog published**. Under **Changelog categories**, select any labels that should go to that channel. An entry matching several selected labels goes to the channel once. **All categories** includes unlabeled entries and is the default for existing channels. Each channel has its own selection.
 
+Announcements link to the release and include the full notes, featured and inline images, and portal-visible linked feedback. Long releases continue in a thread. For private Quackback uploads, grant the bot `files:write`, reinstall the Slack app and reconnect it in Quackback. Allow HTTPS egress to `files.slack.com` for uploads. Supported PNG, JPEG, and GIF images are stored in Slack. Other stored images link back to the release.
+
 ## Slack platform configuration
 
 The manifest uses `features.agent_view.agent_description`; the current manifest reference does not list an `enabled` field. Enable the agent experience in the Slack console and confirm the app has `assistant:write`. OAuth requests explicitly include and validate `assistant:write` alongside the other required bot scopes.

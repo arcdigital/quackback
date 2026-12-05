@@ -94,6 +94,44 @@ export async function getPublicChangelogMetaById(
   }
 }
 
+export function publicChangelogLinkedPosts(id: ChangelogId) {
+  // Get linked posts with board slugs and status. Visibility predicates
+  // run in SQL, not in JS, so we never fetch rows we'd just throw away.
+  // Four independent guards, all on the WHERE clause:
+  //   1. moderationState='published' — a team member can link a post in
+  //      any moderation state, but pending/spam/archived/closed posts
+  //      are not for public consumption.
+  //   2. posts.deletedAt IS NULL — a soft-deleted post must not leak.
+  //   3. boards.deletedAt IS NULL — a soft-deleted board must not leak
+  //      any of its posts via the changelog.
+  //   4. boards.access->>'view' = 'anonymous' — linking a team-only or
+  //      segment-restricted post must not promote it into the public
+  //      changelog feed. The JSON path lookup matches the pattern in
+  //      apps/web/src/lib/server/policy/boards.ts.
+  return db
+    .select({
+      postId: posts.id,
+      postTitle: posts.title,
+      postVoteCount: posts.voteCount,
+      postStatusId: posts.statusId,
+      boardSlug: boards.slug,
+    })
+    .from(changelogEntryPosts)
+    .innerJoin(posts, eq(changelogEntryPosts.postId, posts.id))
+    .innerJoin(boards, eq(posts.boardId, boards.id))
+    .where(
+      and(
+        eq(changelogEntryPosts.changelogEntryId, id),
+        isNull(posts.deletedAt),
+        eq(posts.moderationState, 'published'),
+        isNull(boards.deletedAt),
+        sql`${boards.access}->>'view' = 'anonymous'`,
+        // 5. A test customer's idea is never public.
+        notTestPrincipal(posts.principalId)
+      )
+    )
+}
+
 /**
  * Get a published changelog entry by ID for public view
  *
@@ -140,41 +178,7 @@ export async function getPublicChangelogById(
     .where(eq(changelogEntries.id, id))
     .catch(() => {})
 
-  // Get linked posts with board slugs and status. Visibility predicates
-  // run in SQL, not in JS, so we never fetch rows we'd just throw away.
-  // Four independent guards, all on the WHERE clause:
-  //   1. moderationState='published' — a team member can link a post in
-  //      any moderation state, but pending/spam/archived/closed posts
-  //      are not for public consumption.
-  //   2. posts.deletedAt IS NULL — a soft-deleted post must not leak.
-  //   3. boards.deletedAt IS NULL — a soft-deleted board must not leak
-  //      any of its posts via the changelog.
-  //   4. boards.access->>'view' = 'anonymous' — linking a team-only or
-  //      segment-restricted post must not promote it into the public
-  //      changelog feed. The JSON path lookup matches the pattern in
-  //      apps/web/src/lib/server/policy/boards.ts.
-  const linkedPostRows = await db
-    .select({
-      postId: posts.id,
-      postTitle: posts.title,
-      postVoteCount: posts.voteCount,
-      postStatusId: posts.statusId,
-      boardSlug: boards.slug,
-    })
-    .from(changelogEntryPosts)
-    .innerJoin(posts, eq(changelogEntryPosts.postId, posts.id))
-    .innerJoin(boards, eq(posts.boardId, boards.id))
-    .where(
-      and(
-        eq(changelogEntryPosts.changelogEntryId, id),
-        isNull(posts.deletedAt),
-        eq(posts.moderationState, 'published'),
-        isNull(boards.deletedAt),
-        sql`${boards.access}->>'view' = 'anonymous'`,
-        // 5. A test customer's idea is never public.
-        notTestPrincipal(posts.principalId)
-      )
-    )
+  const linkedPostRows = await publicChangelogLinkedPosts(id)
 
   // Get status info for linked posts
   const statusIds = new Set<PostStatusId>()

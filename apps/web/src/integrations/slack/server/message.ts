@@ -332,35 +332,6 @@ export function buildSlackMessage(
       }
     }
 
-    case 'changelog.published': {
-      const { changelog } = event.data
-      const changelogUrl = sectionUrl('changelog', '/changelog', links)
-      const content = truncate(stripHtml(changelog.contentPreview || ''), 300)
-      const actor = event.actor.displayName || event.actor.email || 'System'
-
-      return {
-        text: `Changelog published: ${changelog.title}`,
-        blocks: [
-          {
-            type: 'context',
-            elements: [
-              {
-                type: 'mrkdwn',
-                text: `📢 Changelog published by *${escapeSlackMrkdwn(actor)}*`,
-              },
-            ],
-          },
-          {
-            type: 'section',
-            text: {
-              type: 'mrkdwn',
-              text: `> *<${changelogUrl}|${escapeSlackMrkdwn(changelog.title)}>*\n${quoteText(escapeSlackMrkdwn(content))}`,
-            },
-          },
-        ],
-      }
-    }
-
     case 'conversation.created': {
       const { conversation } = event.data
       const inboxUrl = `${links.primary}/admin/inbox?c=${conversation.id}`
