@@ -200,6 +200,7 @@ async function deliverChangelog(
   let parent: string | undefined
   for (let blocks of pages) {
     let waited = false
+    let fileRetryMs = 1000
     for (;;) {
       try {
         const text = blocks
@@ -230,6 +231,15 @@ async function deliverChangelog(
           const diagnostics =
             (error as { data?: { response_metadata?: { messages?: string[] } } }).data
               ?.response_metadata?.messages ?? []
+          // Slack can return a file ID before its image is ready to embed.
+          if (
+            fileRetryMs <= 8000 &&
+            diagnostics.some((msg) => /invalid slack file .*\/blocks\/\d+\/slack_file\b/i.test(msg))
+          ) {
+            await new Promise((resolve) => setTimeout(resolve, fileRetryMs))
+            fileRetryMs *= 2
+            continue
+          }
           const rejected = new Set(
             diagnostics.flatMap((message) => {
               const index = Number(message.match(/\/blocks\/(\d+)\b/)?.[1])
