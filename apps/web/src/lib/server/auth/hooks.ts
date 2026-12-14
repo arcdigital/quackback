@@ -763,7 +763,12 @@ export async function handleWidgetAccountMutationGate(ctx: {
   if (tokens.some((token) => token.startsWith(TEST_CUSTOMER_SESSION_PREFIX))) {
     throw new APIError('FORBIDDEN', { message: 'A test session only works in the test widget' })
   }
-  const widgetAllowed = WIDGET_AUTH_ALLOWLIST.has(ctx.path ?? '')
+  // A browser already holding a widget session cookie must be able to discard it.
+  const cookieSignOut =
+    ctx.path === '/sign-out' &&
+    !headers?.get('authorization') &&
+    !ctx.request?.headers?.get('authorization')
+  const widgetAllowed = cookieSignOut || WIDGET_AUTH_ALLOWLIST.has(ctx.path ?? '')
   // A fresh sign-in (any path `inferProvider` names) never acts on the session
   // the caller already holds, so a pending one does not stand in its way.
   const pendingAllowed =

@@ -73,6 +73,31 @@ function ctx(opts: { path: string; token?: string; cookie?: string; scope?: stri
 }
 
 describe('handleWidgetAccountMutationGate', () => {
+  it('allows a browser stranded on a widget cookie to sign out', async () => {
+    await expect(
+      handleWidgetAccountMutationGate(
+        ctx({
+          path: '/sign-out',
+          cookie: '__Secure-better-auth.session_token=widget-tok.sig',
+          scope: 'widget',
+        })
+      )
+    ).resolves.toBeUndefined()
+  })
+
+  it('still refuses widget Bearers at sign-out, including with a browser cookie', async () => {
+    await expect(
+      handleWidgetAccountMutationGate(
+        ctx({
+          path: '/sign-out',
+          token: 'widget-tok',
+          cookie: '__Secure-better-auth.session_token=portal-tok.sig',
+          scope: 'widget',
+        })
+      )
+    ).rejects.toThrow(/Widget sessions/)
+  })
+
   it('rejects a widget Bearer on request-email-change', async () => {
     await expect(
       handleWidgetAccountMutationGate(

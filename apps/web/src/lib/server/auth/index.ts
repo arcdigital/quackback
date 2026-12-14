@@ -25,6 +25,7 @@ import { WorkspaceKeyedCache } from '@/lib/server/workspaces/workspace-keyed'
 import type { GenericOAuthConfig } from './build-oauth-configs'
 import { guardBetterAuthUserCreation } from './signup-policy'
 import { assignSessionScope } from './session-audience'
+import { bearerSessionCookies } from './bearer-session-cookies'
 import { shouldIssuePendingSession } from './two-factor-pending'
 import { isSignInMethodEnabled } from '@/lib/shared/signin-methods'
 import { accountDisplayName } from '@/lib/shared/greeting-name'
@@ -965,6 +966,7 @@ async function createAuth() {
       // Bearer token plugin — converts Authorization: Bearer headers to session lookups.
       // Used by the widget iframe which can't set cookies in cross-origin contexts.
       bearer(),
+      bearerSessionCookies,
 
       // TOTP-based 2FA. Adds /two-factor/enable, /two-factor/verify, etc.
       // No UI yet — surfaced in user profile + sign-in challenge in
